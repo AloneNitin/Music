@@ -1,0 +1,9 @@
+UPLOAD INSTRUCTIONS (Android phone)
+1. Extract this ZIP on your phone.
+2. Open your GitHub repository in Chrome.
+3. Choose Add file > Upload files.
+4. Upload the extracted project contents so settings.gradle.kts is at repository root.
+5. Commit to main.
+6. Open Actions > Build Android APKs > Run workflow.
+7. Download both APK artifacts from the completed run.
+Do not upload only the ZIP file into the repository; upload its extracted contents.
