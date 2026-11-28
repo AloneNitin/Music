@@ -6,9 +6,6 @@ on:
   push:
     branches:
       - main
-  pull_request:
-    branches:
-      - main
 
 permissions:
   contents: read
@@ -28,13 +25,14 @@ jobs:
           distribution: temurin
           java-version: '17'
 
-      - name: Set Up Gradle
+      - name: Install Gradle 8.9
         uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.9'
 
       - name: Build Both APKs
         run: |
-          chmod +x gradlew
-          ./gradlew :mymusic:assembleDebug :myvideo:assembleDebug
+          gradle :mymusic:assembleDebug :myvideo:assembleDebug
 
       - name: Upload MyMusic APK
         uses: actions/upload-artifact@v4
@@ -49,3 +47,4 @@ jobs:
           name: MyVideo-debug-apk
           path: myvideo/build/outputs/apk/debug/*.apk
           if-no-files-found: error
+          
