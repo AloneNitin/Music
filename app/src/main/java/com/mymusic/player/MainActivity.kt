@@ -113,6 +113,18 @@ private fun NovaPlayerApp() {
     var aspectMode by remember { mutableIntStateOf(0) }
     var rotation by remember { mutableIntStateOf(0) }
     var fileInfo by remember { mutableStateOf<VideoEntry?>(null) }
+    val playlists = remember {
+        mutableStateMapOf<String, Set<String>>().apply {
+            prefs.all.filterKeys { it.startsWith("playlist_") }.forEach { (key, value) ->
+                @Suppress("UNCHECKED_CAST")
+                this[key.removePrefix("playlist_")] = (value as? Set<String>)?.toSet() ?: emptySet()
+            }
+        }
+    }
+    var selectedPlaylist by remember { mutableStateOf<String?>(null) }
+    var playlistName by remember { mutableStateOf("") }
+    var showCreatePlaylist by remember { mutableStateOf(false) }
+    var addToPlaylistVideo by remember { mutableStateOf<VideoEntry?>(null) }
 
     val permissionLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) {
         permission = it
@@ -274,7 +286,7 @@ private fun NovaPlayerApp() {
                 OutlinedTextField(value = search, onValueChange = { search = it }, modifier = Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 10.dp),
                     placeholder = { Text("Search videos or folders") }, leadingIcon = { Icon(Icons.Default.Search, null) }, singleLine = true)
                 Row(Modifier.fillMaxWidth().padding(horizontal = 14.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    listOf("Home", "Folders", "Favorites", "History").forEach { item ->
+                    listOf("Home", "Folders", "Favorites", "History", "Playlists").forEach { item ->
                         FilterChip(selected = tab == item, onClick = { tab = item }, label = { Text(item) })
                     }
                 }
@@ -303,8 +315,43 @@ private fun NovaPlayerApp() {
                         "Favorites" -> ordered.filter { favorites.contains(it.id.toString()) }
                         "History" -> history.mapNotNull { id -> videos.find { it.id.toString() == id } }
                         "Folders" -> ordered.distinctBy { it.folder }
+                        "Playlists" -> if (selectedPlaylist != null) ordered.filter { playlists[selectedPlaylist]?.contains(it.id.toString()) == true } else emptyList()
                         else -> ordered
                     }
+                    if (tab == "Playlists") {
+                        Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically) {
+                            Text(selectedPlaylist ?: "Your playlists", modifier = Modifier.weight(1f), fontWeight = FontWeight.Bold)
+                            if (selectedPlaylist != null) TextButton(onClick = { selectedPlaylist = null }) { Text("Back") }
+                            TextButton(onClick = { playlistName = ""; showCreatePlaylist = true }) { Text("+ New") }
+                        }
+                        if (selectedPlaylist == null) {
+                            LazyColumn(contentPadding = PaddingValues(horizontal = 12.dp)) {
+                                items(playlists.keys.toList(), key = { it }) { name ->
+                                    Row(Modifier.fillMaxWidth().padding(vertical = 5.dp).background(SurfaceDark, RoundedCornerShape(12.dp)).clickable { selectedPlaylist = name }.padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
+                                        Icon(Icons.Default.QueueMusic, null, tint = Cyan)
+                                        Spacer(Modifier.width(12.dp))
+                                        Text(name, modifier = Modifier.weight(1f))
+                                        Text("${playlists[name]?.size ?: 0} videos", color = Muted)
+                                    }
+                                }
+                            }
+                        } else {
+                            LazyColumn(contentPadding = PaddingValues(horizontal = 12.dp)) {
+                                items(visible, key = { it.id.toString() }) { video ->
+                                    Row(Modifier.fillMaxWidth().padding(vertical = 5.dp).background(SurfaceDark, RoundedCornerShape(12.dp)).clickable { playVideo(video) }.padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
+                                        Icon(Icons.Default.Movie, null, tint = Cyan)
+                                        Spacer(Modifier.width(10.dp))
+                                        Text(video.title, modifier = Modifier.weight(1f), maxLines = 1)
+                                        TextButton(onClick = {
+                                            val updated = (playlists[selectedPlaylist] ?: emptySet()) - video.id.toString()
+                                            playlists[selectedPlaylist!!] = updated
+                                            prefs.edit().putStringSet("playlist_$selectedPlaylist", updated).apply()
+                                        }) { Text("Remove") }
+                                    }
+                                }
+                            }
+                        }
+                    } else
                     LazyColumn(contentPadding = PaddingValues(horizontal = 12.dp, vertical = 4.dp)) {
                         if (visible.isEmpty()) item {
                             Text(if (tab == "Favorites") "No favorites yet. Tap the star on a video." else "No videos found on this device.",
@@ -325,11 +372,40 @@ private fun NovaPlayerApp() {
                                         addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
                                     }
                                     context.startActivity(Intent.createChooser(send, "Share video"))
-                                })
+                                },
+                                onAddToPlaylist = { addToPlaylistVideo = video })
                         }
                     }
                 }
             }
+        }
+        if (showCreatePlaylist) {
+            AlertDialog(onDismissRequest = { showCreatePlaylist = false }, title = { Text("Create playlist") },
+                text = { OutlinedTextField(value = playlistName, onValueChange = { playlistName = it }, label = { Text("Playlist name") }, singleLine = true) },
+                confirmButton = { TextButton(onClick = {
+                    val name = playlistName.trim()
+                    if (name.isNotEmpty() && !playlists.containsKey(name)) {
+                        playlists[name] = emptySet()
+                        prefs.edit().putStringSet("playlist_$name", emptySet()).apply()
+                    }
+                    showCreatePlaylist = false
+                }) { Text("Create") } },
+                dismissButton = { TextButton(onClick = { showCreatePlaylist = false }) { Text("Cancel") } })
+        }
+        addToPlaylistVideo?.let { video ->
+            AlertDialog(onDismissRequest = { addToPlaylistVideo = null }, title = { Text("Add to playlist") },
+                text = { Column {
+                    if (playlists.isEmpty()) Text("Create a playlist first from the Playlists tab.")
+                    playlists.keys.forEach { name ->
+                        TextButton(onClick = {
+                            val updated = (playlists[name] ?: emptySet()) + video.id.toString()
+                            playlists[name] = updated
+                            prefs.edit().putStringSet("playlist_$name", updated).apply()
+                            addToPlaylistVideo = null
+                        }) { Text(name) }
+                    }
+                } },
+                confirmButton = { TextButton(onClick = { addToPlaylistVideo = null }) { Text("Close") } })
         }
         fileInfo?.let { video ->
             AlertDialog(onDismissRequest = { fileInfo = null }, title = { Text("Video details") },
@@ -355,7 +431,7 @@ private fun NovaPlayerApp() {
 }
 
 @Composable
-private fun VideoRow(video: VideoEntry, isFavorite: Boolean, isFolder: Boolean, onClick: () -> Unit, onFavorite: () -> Unit, onInfo: () -> Unit, onShare: () -> Unit) {
+private fun VideoRow(video: VideoEntry, isFavorite: Boolean, isFolder: Boolean, onClick: () -> Unit, onFavorite: () -> Unit, onInfo: () -> Unit, onShare: () -> Unit, onAddToPlaylist: () -> Unit) {
     Row(Modifier.fillMaxWidth().padding(vertical = 5.dp).background(SurfaceDark, RoundedCornerShape(12.dp))
         .clickable(onClick = onClick).padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
         Box(Modifier.size(62.dp, 48.dp).background(Color(0xFF263B54), RoundedCornerShape(8.dp)), contentAlignment = Alignment.Center) {
@@ -374,6 +450,7 @@ private fun VideoRow(video: VideoEntry, isFavorite: Boolean, isFolder: Boolean, 
                 DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
                     DropdownMenuItem(text = { Text("File details") }, onClick = { menu = false; onInfo() })
                     DropdownMenuItem(text = { Text("Share video") }, onClick = { menu = false; onShare() })
+                    DropdownMenuItem(text = { Text("Add to playlist") }, onClick = { menu = false; onAddToPlaylist() })
                 }
             }
         }
