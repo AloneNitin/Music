@@ -26,8 +26,9 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.gestures.detectVerticalDragGestures
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
@@ -58,7 +59,7 @@ import java.util.Locale
 import kotlin.math.roundToInt
 
 private val Ink = Color(0xFFFFFFFF)
-private val SurfaceDark = Color(0xFFF1F3F5)
+private val SurfaceDark = Color(0xFFF5F5F5)
 private val Red = Color(0xFFE53935)
 private val Muted = Color(0xFF667085)
 
@@ -305,7 +306,7 @@ private fun NovaPlayerApp() {
                     text = { Text(msg) }, confirmButton = { TextButton(onClick = { playerError = null }) { Text("OK") } })
             }
         } else {
-            Column(Modifier.fillMaxSize().background(Ink)) {
+            Column(Modifier.fillMaxSize().background(Ink).verticalScroll(rememberScrollState())) {
                 Row(Modifier.fillMaxWidth().padding(horizontal = 18.dp, vertical = 16.dp), verticalAlignment = Alignment.CenterVertically) {
                     Column(Modifier.weight(1f)) {
                         Text("NOVAPLAY", color = Red, fontWeight = FontWeight.Black, fontSize = 23.sp, letterSpacing = 2.sp)
@@ -327,7 +328,7 @@ private fun NovaPlayerApp() {
                 }
                 OutlinedTextField(value = search, onValueChange = { search = it }, modifier = Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 10.dp),
                     placeholder = { Text("Search videos or folders") }, leadingIcon = { Icon(Icons.Default.Search, null) }, singleLine = true)
-                Row(Modifier.fillMaxWidth().padding(horizontal = 14.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 14.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     listOf("Home", "Folders", "Favorites", "History", "Playlists").forEach { item ->
                         FilterChip(selected = tab == item, onClick = { tab = item }, label = { Text(item) })
                     }
@@ -367,8 +368,8 @@ private fun NovaPlayerApp() {
                             TextButton(onClick = { playlistName = ""; showCreatePlaylist = true }) { Text("+ New") }
                         }
                         if (selectedPlaylist == null) {
-                            LazyColumn(contentPadding = PaddingValues(horizontal = 12.dp)) {
-                                items(playlists.keys.toList(), key = { it }) { name ->
+                            Column(Modifier.padding(horizontal = 12.dp)) {
+                                playlists.keys.toList().forEach { name ->
                                     Row(Modifier.fillMaxWidth().padding(vertical = 5.dp).background(SurfaceDark, RoundedCornerShape(12.dp)).clickable { selectedPlaylist = name }.padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
                                         Icon(Icons.Default.QueueMusic, null, tint = Red)
                                         Spacer(Modifier.width(12.dp))
@@ -378,8 +379,8 @@ private fun NovaPlayerApp() {
                                 }
                             }
                         } else {
-                            LazyColumn(contentPadding = PaddingValues(horizontal = 12.dp)) {
-                                items(visible, key = { it.id.toString() }) { video ->
+                            Column(Modifier.padding(horizontal = 12.dp)) {
+                                visible.forEach { video ->
                                     Row(Modifier.fillMaxWidth().padding(vertical = 5.dp).background(SurfaceDark, RoundedCornerShape(12.dp)).clickable { playVideo(video) }.padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
                                         Icon(Icons.Default.Movie, null, tint = Red)
                                         Spacer(Modifier.width(10.dp))
@@ -394,12 +395,12 @@ private fun NovaPlayerApp() {
                             }
                         }
                     } else
-                    LazyColumn(contentPadding = PaddingValues(horizontal = 12.dp, vertical = 4.dp)) {
+                    Column(Modifier.padding(horizontal = 12.dp)) {
                         if (visible.isEmpty()) item {
                             Text(if (tab == "Favorites") "No favorites yet. Tap the star on a video." else "No videos found on this device.",
                                 color = Muted, modifier = Modifier.padding(24.dp))
                         }
-                        items(visible, key = { if (tab == "Folders") it.folder else it.id.toString() }) { video ->
+                        visible.forEach { video ->
                             VideoRow(video, isFavorite = favorites.contains(video.id.toString()), isFolder = tab == "Folders",
                                 onClick = { if (tab == "Folders") { search = video.folder; tab = "Home" } else playVideo(video) },
                                 onFavorite = {
@@ -523,7 +524,7 @@ private fun PlayerScreen(
         }
     }
     Column(Modifier.fillMaxSize().background(Color.Black)) {
-        Row(Modifier.fillMaxWidth().background(Ink).padding(horizontal = 8.dp, vertical = 5.dp), verticalAlignment = Alignment.CenterVertically) {
+        Row(Modifier.fillMaxWidth().background(Color(0xFF202124)).padding(horizontal = 8.dp, vertical = 5.dp), verticalAlignment = Alignment.CenterVertically) {
             IconButton(onClick = onBack) { Icon(Icons.Default.ArrowBack, null, tint = Color.White) }
             Text(title, color = Color.White, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
             IconButton(onClick = onFullscreen) { Icon(Icons.Default.ScreenRotation, "Landscape", tint = Color.White) }
@@ -616,7 +617,7 @@ private fun PlayerScreen(
                 Text(if (loopEnd > loopStart && loopStart >= 0L) "A–B repeat active" else "Double-tap left/right to seek 10 seconds. Swipe vertically on left for brightness and right for volume.", color = Muted, fontSize = 11.sp)
             }
         }
-        Row(Modifier.fillMaxWidth().background(Ink), horizontalArrangement = Arrangement.SpaceEvenly, verticalAlignment = Alignment.CenterVertically) {
+        Row(Modifier.fillMaxWidth().background(Color(0xFF202124)), horizontalArrangement = Arrangement.SpaceEvenly, verticalAlignment = Alignment.CenterVertically) {
             IconButton(onClick = onPrevious) { Icon(Icons.Default.SkipPrevious, "Previous", tint = Color.White) }
             IconButton(onClick = { player.seekTo((player.currentPosition - 10_000L).coerceAtLeast(0L)) }) { Icon(Icons.Default.Replay10, "Back 10 seconds", tint = Color.White) }
             IconButton(onClick = { if (player.isPlaying) player.pause() else player.play() }) { Icon(if (player.isPlaying) Icons.Default.Pause else Icons.Default.PlayArrow, "Play pause", tint = Red, modifier = Modifier.size(36.dp)) }
