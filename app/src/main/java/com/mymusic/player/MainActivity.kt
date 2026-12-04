@@ -41,6 +41,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.core.content.ContextCompat
+import androidx.media3.common.C
 import androidx.media3.common.MediaItem
 import androidx.media3.common.Player
 import androidx.media3.common.PlaybackParameters
@@ -217,9 +218,13 @@ private fun NovaPlayerApp() {
                         val now = audio.getStreamVolume(AudioManager.STREAM_MUSIC)
                         audio.setStreamVolume(AudioManager.STREAM_MUSIC, (now - vertical.roundToInt()).coerceIn(0, max), 0)
                     } else {
-                        val attrs = windowBrightness()
-                        attrs.screenBrightness = (attrs.screenBrightness + vertical / 1000f).coerceIn(0.05f, 1f)
-                        (context as? ComponentActivity)?.window?.attributes = attrs
+                        val activity = context as? ComponentActivity
+                        if (activity != null) {
+                            val attrs = activity.window.attributes
+                            val base = if (attrs.screenBrightness < 0f) 0.5f else attrs.screenBrightness
+                            attrs.screenBrightness = (base + vertical / 1000f).coerceIn(0.05f, 1f)
+                            activity.window.attributes = attrs
+                        }
                     }
                 },
                 onDelay = { subtitleDelay += it; playerError = "Subtitle delay: ${subtitleDelay} ms (offset control is not yet applied to every subtitle format)." }
@@ -415,4 +420,3 @@ private fun durationText(ms: Long): String {
     return String.format(Locale.ROOT, "%d:%02d", s / 60, s % 60)
 }
 private fun sizeText(bytes: Long): String = if (bytes > 1024L * 1024L) String.format(Locale.ROOT, "%.1f MB", bytes / 1048576f) else "${bytes / 1024} KB"
-private fun android.view.Window.windowBrightness(): android.view.WindowManager.LayoutParams = attributes
