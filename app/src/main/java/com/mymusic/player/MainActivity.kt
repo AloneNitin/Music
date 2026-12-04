@@ -521,6 +521,7 @@ private fun PlayerScreen(
     var loopEnd by remember { mutableLongStateOf(-1L) }
     var controlsVisible by remember { mutableStateOf(true) }
     var gestureHint by remember { mutableStateOf<String?>(null) }
+    var gestureProgress by remember { mutableFloatStateOf(0.5f) }
     LaunchedEffect(controlsVisible) {
         if (controlsVisible) {
             kotlinx.coroutines.delay(3000)
@@ -575,6 +576,7 @@ private fun PlayerScreen(
                     change.consume()
                     val volumeSide = change.position.x >= size.width / 2
                     gestureHint = if (volumeSide) "VOLUME" else "BRIGHTNESS"
+                    gestureProgress = (gestureProgress - drag / 500f).coerceIn(0f, 1f)
                     onGesture(drag, if (volumeSide) -1f else 1f)
                 })
             })
@@ -584,6 +586,9 @@ private fun PlayerScreen(
                         Icon(if (gestureHint == "VOLUME") Icons.Default.VolumeUp else Icons.Default.Brightness6, null, tint = Color.White, modifier = Modifier.size(30.dp))
                         Spacer(Modifier.height(6.dp))
                         Text(gestureHint!!, color = Color.White, fontWeight = FontWeight.Bold)
+                        Box(Modifier.width(6.dp).height(86.dp).background(Color(0xFF667085), RoundedCornerShape(8.dp)), contentAlignment = Alignment.BottomCenter) {
+                            Box(Modifier.fillMaxWidth().fillMaxHeight(gestureProgress).background(Red, RoundedCornerShape(8.dp)))
+                        }
                         Text("Swipe up / down", color = Color.LightGray, fontSize = 11.sp)
                     }
                 }
