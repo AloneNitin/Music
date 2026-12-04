@@ -117,6 +117,7 @@ private fun NovaPlayerApp() {
     var subtitleUri by remember { mutableStateOf<Uri?>(null) }
     var subtitleDelay by remember { mutableLongStateOf(0L) }
     var playerError by remember { mutableStateOf<String?>(null) }
+    var isPlaying by remember { mutableStateOf(player.isPlaying) }
     var aspectMode by remember { mutableIntStateOf(0) }
     var rotation by remember { mutableIntStateOf(0) }
     var fileInfo by remember { mutableStateOf<VideoEntry?>(null) }
@@ -226,6 +227,7 @@ private fun NovaPlayerApp() {
 
     DisposableEffect(player) {
         val listener = object : Player.Listener {
+            override fun onIsPlayingChanged(playing: Boolean) { isPlaying = playing }
             override fun onPlayerError(error: androidx.media3.common.PlaybackException) {
                 val cause = error.cause?.message
                 playerError = buildString {
@@ -266,13 +268,13 @@ private fun NovaPlayerApp() {
         if (tab == "Player" && current != null) {
             BackHandler { tab = "Home"; isFullScreen = false; (context as? ComponentActivity)?.requestedOrientation = android.content.pm.ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED }
             PlayerScreen(
-                title = current!!.title, player = player, speed = speed, repeat = repeat,
+                title = current!!.title, player = player, speed = speed, repeat = repeat, isPlaying = isPlaying,
                 onSpeed = { speed = it; player.setPlaybackParameters(PlaybackParameters(it)) },
                 onRepeat = { repeat = !repeat; player.repeatMode = if (repeat) Player.REPEAT_MODE_ONE else Player.REPEAT_MODE_OFF },
                 onSubtitle = { subtitlePicker.launch(arrayOf("text/*", "application/x-subrip", "application/octet-stream")) },
                 onFullscreen = {
                     isFullScreen = !isFullScreen
-                    (context as? ComponentActivity)?.requestedOrientation = if (isFullScreen) android.content.pm.ActivityInfo.SCREEN_ORIENTATION_LANDSCAPE
+                    (context as? ComponentActivity)?.requestedOrientation = if (isFullScreen) android.content.pm.ActivityInfo.SCREEN_ORIENTATION_FULL_SENSOR
                     else android.content.pm.ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED
                 },
                 onPrevious = { player.seekToPreviousMediaItem() },
@@ -503,7 +505,7 @@ private fun VideoRow(video: VideoEntry, isFavorite: Boolean, isFolder: Boolean, 
 
 @Composable
 private fun PlayerScreen(
-    title: String, player: ExoPlayer, speed: Float, repeat: Boolean,
+    title: String, player: ExoPlayer, speed: Float, repeat: Boolean, isPlaying: Boolean,
     onSpeed: (Float) -> Unit, onRepeat: () -> Unit, onSubtitle: () -> Unit,
     onFullscreen: () -> Unit, onPrevious: () -> Unit, onNext: () -> Unit,
     onBack: () -> Unit, onSeek: (Long) -> Unit, onGesture: (Float, Float) -> Unit,
@@ -517,6 +519,20 @@ private fun PlayerScreen(
     DisposableEffect(equalizer) { onDispose { try { equalizer?.release() } catch (_: Exception) { } } }
     var loopStart by remember { mutableLongStateOf(-1L) }
     var loopEnd by remember { mutableLongStateOf(-1L) }
+    var controlsVisible by remember { mutableStateOf(true) }
+    var gestureHint by remember { mutableStateOf<String?>(null) }
+    LaunchedEffect(controlsVisible) {
+        if (controlsVisible) {
+            kotlinx.coroutines.delay(3000)
+            controlsVisible = false
+        }
+    }
+    LaunchedEffect(gestureHint) {
+        if (gestureHint != null) {
+            kotlinx.coroutines.delay(1100)
+            gestureHint = null
+        }
+    }
     LaunchedEffect(player, loopStart, loopEnd) {
         while (true) {
             if (loopStart >= 0L && loopEnd > loopStart && player.currentPosition >= loopEnd) player.seekTo(loopStart)
@@ -524,18 +540,19 @@ private fun PlayerScreen(
         }
     }
     Column(Modifier.fillMaxSize().background(Color.Black)) {
-        Row(Modifier.fillMaxWidth().background(Color(0xFF202124)).padding(horizontal = 8.dp, vertical = 5.dp), verticalAlignment = Alignment.CenterVertically) {
-            IconButton(onClick = onBack) { Icon(Icons.Default.ArrowBack, null, tint = Color.White) }
-            Text(title, color = Color.White, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
-            IconButton(onClick = onFullscreen) { Icon(Icons.Default.ScreenRotation, "Landscape", tint = Color.White) }
-            IconButton(onClick = { showTools = !showTools }) { Icon(Icons.Default.Tune, "Player tools", tint = Red) }
+        if (controlsVisible) {
+            Row(Modifier.fillMaxWidth().background(Color(0xFF202124)).padding(horizontal = 8.dp, vertical = 5.dp), verticalAlignment = Alignment.CenterVertically) {
+                IconButton(onClick = onBack) { Icon(Icons.Default.ArrowBack, null, tint = Color.White) }
+                Text(title, color = Color.White, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
+                IconButton(onClick = onFullscreen) { Icon(Icons.Default.ScreenRotation, "Auto rotate", tint = Color.White) }
+                IconButton(onClick = { showTools = !showTools }) { Icon(Icons.Default.Tune, "Player tools", tint = Red) }
+            }
         }
         Box(Modifier.fillMaxWidth().weight(1f)) {
             AndroidView(modifier = Modifier.fillMaxSize(), factory = { ctx ->
                 PlayerView(ctx).apply {
                     this.player = player
-                    useController = true
-                    controllerAutoShow = true
+                    useController = false
                     layoutParams = FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT)
                 }
             }, update = { view ->
@@ -544,19 +561,33 @@ private fun PlayerScreen(
                 view.rotation = rotationDegrees.toFloat()
             })
             Box(Modifier.fillMaxSize().pointerInput(Unit) {
-                detectTapGestures(onDoubleTap = { point ->
-                    val forward = point.x > size.width / 2
-                    onSeek(if (forward) 10_000L else -10_000L)
-                })
+                detectTapGestures(
+                    onTap = { controlsVisible = !controlsVisible },
+                    onDoubleTap = { point ->
+                        val forward = point.x > size.width / 2
+                        onSeek(if (forward) 10_000L else -10_000L)
+                        controlsVisible = true
+                    }
+                )
             })
             Box(Modifier.fillMaxSize().pointerInput(Unit) {
-                var total = 0f
                 detectVerticalDragGestures(onVerticalDrag = { change, drag ->
-                    total += drag
                     change.consume()
-                    onGesture(drag, if (change.position.x < size.width / 2) 1f else -1f)
+                    val volumeSide = change.position.x >= size.width / 2
+                    gestureHint = if (volumeSide) "VOLUME" else "BRIGHTNESS"
+                    onGesture(drag, if (volumeSide) -1f else 1f)
                 })
             })
+            if (gestureHint != null) {
+                Box(Modifier.align(Alignment.Center).background(Color(0xCC202124), RoundedCornerShape(18.dp)).padding(horizontal = 22.dp, vertical = 14.dp)) {
+                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                        Icon(if (gestureHint == "VOLUME") Icons.Default.VolumeUp else Icons.Default.Brightness6, null, tint = Color.White, modifier = Modifier.size(30.dp))
+                        Spacer(Modifier.height(6.dp))
+                        Text(gestureHint!!, color = Color.White, fontWeight = FontWeight.Bold)
+                        Text("Swipe up / down", color = Color.LightGray, fontSize = 11.sp)
+                    }
+                }
+            }
         }
         if (showTools) {
             Column(Modifier.fillMaxWidth().background(SurfaceDark).padding(10.dp)) {
@@ -617,12 +648,16 @@ private fun PlayerScreen(
                 Text(if (loopEnd > loopStart && loopStart >= 0L) "A–B repeat active" else "Double-tap left/right to seek 10 seconds. Swipe vertically on left for brightness and right for volume.", color = Muted, fontSize = 11.sp)
             }
         }
-        Row(Modifier.fillMaxWidth().background(Color(0xFF202124)), horizontalArrangement = Arrangement.SpaceEvenly, verticalAlignment = Alignment.CenterVertically) {
-            IconButton(onClick = onPrevious) { Icon(Icons.Default.SkipPrevious, "Previous", tint = Color.White) }
-            IconButton(onClick = { player.seekTo((player.currentPosition - 10_000L).coerceAtLeast(0L)) }) { Icon(Icons.Default.Replay10, "Back 10 seconds", tint = Color.White) }
-            IconButton(onClick = { if (player.isPlaying) player.pause() else player.play() }) { Icon(if (player.isPlaying) Icons.Default.Pause else Icons.Default.PlayArrow, "Play pause", tint = Red, modifier = Modifier.size(36.dp)) }
-            IconButton(onClick = { player.seekTo(player.currentPosition + 10_000L) }) { Icon(Icons.Default.Forward10, "Forward 10 seconds", tint = Color.White) }
-            IconButton(onClick = onNext) { Icon(Icons.Default.SkipNext, "Next", tint = Color.White) }
+        if (controlsVisible) {
+            Row(Modifier.fillMaxWidth().background(Color(0xFF202124)), horizontalArrangement = Arrangement.SpaceEvenly, verticalAlignment = Alignment.CenterVertically) {
+                IconButton(onClick = onPrevious) { Icon(Icons.Default.SkipPrevious, "Previous", tint = Color.White) }
+                IconButton(onClick = { onSeek(-10_000L) }) { Icon(Icons.Default.Replay10, "Back 10 seconds", tint = Color.White) }
+                IconButton(onClick = { if (isPlaying) player.pause() else player.play() }) {
+                    Icon(if (isPlaying) Icons.Default.Pause else Icons.Default.PlayArrow, "Play pause", tint = Red, modifier = Modifier.size(36.dp))
+                }
+                IconButton(onClick = { onSeek(10_000L) }) { Icon(Icons.Default.Forward10, "Forward 10 seconds", tint = Color.White) }
+                IconButton(onClick = onNext) { Icon(Icons.Default.SkipNext, "Next", tint = Color.White) }
+            }
         }
     }
 }
