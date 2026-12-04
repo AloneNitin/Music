@@ -3,6 +3,9 @@ package com.mymusic.player
 import android.Manifest
 import android.app.PictureInPictureParams
 import android.content.ContentUris
+import android.content.Intent
+import android.content.ContentValues
+import android.media.MediaMetadataRetriever
 import android.content.pm.PackageManager
 import android.content.res.Configuration
 import android.media.AudioManager
@@ -49,6 +52,7 @@ import androidx.media3.common.PlaybackParameters
 import androidx.media3.common.MimeTypes
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.ui.PlayerView
+import androidx.media3.ui.TrackSelectionDialogBuilder
 import java.util.Locale
 import kotlin.math.roundToInt
 
@@ -106,6 +110,9 @@ private fun NovaPlayerApp() {
     var subtitleUri by remember { mutableStateOf<Uri?>(null) }
     var subtitleDelay by remember { mutableLongStateOf(0L) }
     var playerError by remember { mutableStateOf<String?>(null) }
+    var aspectMode by remember { mutableIntStateOf(0) }
+    var rotation by remember { mutableIntStateOf(0) }
+    var fileInfo by remember { mutableStateOf<VideoEntry?>(null) }
 
     val permissionLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) {
         permission = it
@@ -232,7 +239,11 @@ private fun NovaPlayerApp() {
                         }
                     }
                 },
-                onDelay = { subtitleDelay += it; playerError = "Subtitle delay: ${subtitleDelay} ms (offset control is not yet applied to every subtitle format)." }
+                onDelay = { subtitleDelay += it; playerError = "Subtitle delay setting: ${subtitleDelay} ms. Media3 1.5.1 does not expose a reliable per-item subtitle offset for all external formats." },
+                onAudioTracks = { TrackSelectionDialogBuilder(context, "Audio tracks", player, C.TRACK_TYPE_AUDIO).build().show() },
+                onTextTracks = { TrackSelectionDialogBuilder(context, "Subtitle tracks", player, C.TRACK_TYPE_TEXT).build().show() },
+                aspectMode = aspectMode, onAspect = { aspectMode = (aspectMode + 1) % 4 },
+                rotation = rotation, onRotate = { rotation = (rotation + 90) % 360 }
             )
             playerError?.let { msg ->
                 AlertDialog(onDismissRequest = { playerError = null }, title = { Text("Nova Player") },
@@ -310,6 +321,11 @@ private fun NovaPlayerApp() {
                 }
             }
         }
+        fileInfo?.let { video ->
+            AlertDialog(onDismissRequest = { fileInfo = null }, title = { Text("Video details") },
+                text = { Text("Name: ${video.title}\\nFolder: ${video.folder}\\nDuration: ${durationText(video.duration)}\\nSize: ${sizeText(video.size)}\\nDate added: ${video.date}") },
+                confirmButton = { TextButton(onClick = { fileInfo = null }) { Text("Close") } })
+        }
         if (networkDialog) {
             AlertDialog(onDismissRequest = { networkDialog = false }, title = { Text("Play network video") },
                 text = { Column {
@@ -329,7 +345,7 @@ private fun NovaPlayerApp() {
 }
 
 @Composable
-private fun VideoRow(video: VideoEntry, isFavorite: Boolean, isFolder: Boolean, onClick: () -> Unit, onFavorite: () -> Unit) {
+private fun VideoRow(video: VideoEntry, isFavorite: Boolean, isFolder: Boolean, onClick: () -> Unit, onFavorite: () -> Unit, onInfo: () -> Unit, onShare: () -> Unit) {
     Row(Modifier.fillMaxWidth().padding(vertical = 5.dp).background(SurfaceDark, RoundedCornerShape(12.dp))
         .clickable(onClick = onClick).padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
         Box(Modifier.size(62.dp, 48.dp).background(Color(0xFF263B54), RoundedCornerShape(8.dp)), contentAlignment = Alignment.Center) {
@@ -340,7 +356,17 @@ private fun VideoRow(video: VideoEntry, isFavorite: Boolean, isFolder: Boolean, 
             Text(if (isFolder) video.folder else video.title, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
             Text(if (isFolder) "Folder" else "${durationText(video.duration)} • ${sizeText(video.size)}", color = Muted, fontSize = 11.sp)
         }
-        if (!isFolder) IconButton(onClick = onFavorite) { Icon(if (isFavorite) Icons.Default.Favorite else Icons.Default.FavoriteBorder, "Favorite", tint = if (isFavorite) Cyan else Muted) }
+        if (!isFolder) {
+            var menu by remember { mutableStateOf(false) }
+            IconButton(onClick = onFavorite) { Icon(if (isFavorite) Icons.Default.Favorite else Icons.Default.FavoriteBorder, "Favorite", tint = if (isFavorite) Cyan else Muted) }
+            Box {
+                IconButton(onClick = { menu = true }) { Icon(Icons.Default.MoreVert, "More options", tint = Muted) }
+                DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
+                    DropdownMenuItem(text = { Text("File details") }, onClick = { menu = false; onInfo() })
+                    DropdownMenuItem(text = { Text("Share video") }, onClick = { menu = false; onShare() })
+                }
+            }
+        }
         Icon(Icons.Default.PlayArrow, null, tint = Cyan)
     }
 }
@@ -351,7 +377,8 @@ private fun PlayerScreen(
     onSpeed: (Float) -> Unit, onRepeat: () -> Unit, onSubtitle: () -> Unit,
     onFullscreen: () -> Unit, onPrevious: () -> Unit, onNext: () -> Unit,
     onBack: () -> Unit, onSeek: (Long) -> Unit, onGesture: (Float, Float) -> Unit,
-    onDelay: (Long) -> Unit
+    onDelay: (Long) -> Unit, onAudioTracks: () -> Unit, onTextTracks: () -> Unit,
+    aspectMode: Int, onAspect: () -> Unit, rotation: Int, onRotate: () -> Unit
 ) {
     var speedMenu by remember { mutableStateOf(false) }
     var showTools by remember { mutableStateOf(false) }
@@ -378,7 +405,11 @@ private fun PlayerScreen(
                     controllerAutoShow = true
                     layoutParams = FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT)
                 }
-            }, update = { it.player = player })
+            }, update = { view ->
+                view.player = player
+                view.resizeMode = when (aspectMode) { 1 -> androidx.media3.ui.AspectRatioFrameLayout.RESIZE_MODE_FIXED_WIDTH; 2 -> androidx.media3.ui.AspectRatioFrameLayout.RESIZE_MODE_FIXED_HEIGHT; 3 -> androidx.media3.ui.AspectRatioFrameLayout.RESIZE_MODE_ZOOM; else -> androidx.media3.ui.AspectRatioFrameLayout.RESIZE_MODE_FIT }
+                view.rotation = rotation.toFloat()
+            })
             Box(Modifier.fillMaxSize().pointerInput(Unit) {
                 detectTapGestures(onDoubleTap = { point ->
                     val forward = point.x > size.width / 2
@@ -405,8 +436,14 @@ private fun PlayerScreen(
                             }
                         }
                     }
-                    TextButton(onClick = onSubtitle) { Icon(Icons.Default.Subtitles, null); Text("Subtitles") }
+                    TextButton(onClick = onSubtitle) { Icon(Icons.Default.Subtitles, null); Text("Load subs") }
+                    TextButton(onClick = onAudioTracks) { Icon(Icons.Default.Audiotrack, null); Text("Audio") }
+                    TextButton(onClick = onTextTracks) { Icon(Icons.Default.ClosedCaption, null); Text("Tracks") }
                     TextButton(onClick = onRepeat) { Icon(Icons.Default.Repeat, null); Text(if (repeat) "Repeat on" else "Repeat off") }
+                }
+                Row(horizontalArrangement = Arrangement.SpaceEvenly, modifier = Modifier.fillMaxWidth()) {
+                    TextButton(onClick = onAspect) { Text("Aspect: ${listOf("Fit", "Width", "Height", "Zoom")[aspectMode]}") }
+                    TextButton(onClick = onRotate) { Text("Rotate 90°") }
                 }
                 Row(horizontalArrangement = Arrangement.SpaceEvenly, modifier = Modifier.fillMaxWidth()) {
                     TextButton(onClick = { onDelay(-250L) }) { Text("Subtitle −250ms") }
