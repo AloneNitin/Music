@@ -9,6 +9,7 @@ import android.media.MediaMetadataRetriever
 import android.content.pm.PackageManager
 import android.content.res.Configuration
 import android.media.AudioManager
+import android.media.audiofx.Equalizer
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
@@ -469,6 +470,9 @@ private fun PlayerScreen(
 ) {
     var speedMenu by remember { mutableStateOf(false) }
     var showTools by remember { mutableStateOf(false) }
+    var showEqualizer by remember { mutableStateOf(false) }
+    val equalizer = remember(player.audioSessionId) { try { if (player.audioSessionId != 0) Equalizer(0, player.audioSessionId) else null } catch (_: Exception) { null } }
+    DisposableEffect(equalizer) { onDispose { try { equalizer?.release() } catch (_: Exception) { } } }
     var loopStart by remember { mutableLongStateOf(-1L) }
     var loopEnd by remember { mutableLongStateOf(-1L) }
     LaunchedEffect(player, loopStart, loopEnd) {
@@ -535,6 +539,33 @@ private fun PlayerScreen(
                 Row(horizontalArrangement = Arrangement.SpaceEvenly, modifier = Modifier.fillMaxWidth()) {
                     TextButton(onClick = { onDelay(-250L) }) { Text("Subtitle −250ms") }
                     TextButton(onClick = { onDelay(250L) }) { Text("Subtitle +250ms") }
+                }
+                Row(horizontalArrangement = Arrangement.SpaceEvenly, modifier = Modifier.fillMaxWidth()) {
+                    TextButton(onClick = { showEqualizer = !showEqualizer }) { Text(if (showEqualizer) "Hide EQ" else "Equalizer") }
+                }
+                if (showEqualizer) {
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly) {
+                        listOf("Flat", "Bass", "Rock", "Pop", "Classical", "Dance").forEach { preset ->
+                            TextButton(enabled = equalizer != null, onClick = {
+                                equalizer?.let { eq ->
+                                    val range = eq.bandLevelRange
+                                    val values = when (preset) {
+                                        "Bass" -> listOf(600, 450, 150, 0, 0)
+                                        "Rock" -> listOf(450, 250, -150, 250, 500)
+                                        "Pop" -> listOf(-100, 250, 450, 200, -100)
+                                        "Classical" -> listOf(300, 150, -100, 150, 350)
+                                        "Dance" -> listOf(500, 250, 0, 250, 500)
+                                        else -> listOf(0, 0, 0, 0, 0)
+                                    }
+                                    for (band in 0 until eq.numberOfBands.toInt()) {
+                                        val level = (values[band.coerceAtMost(values.lastIndex)] * 10).toShort()
+                                        eq.setBandLevel(band.toShort(), level.coerceIn(range[0], range[1]))
+                                    }
+                                    eq.enabled = true
+                                }
+                            }) { Text(preset) }
+                        }
+                    }
                 }
                 Row(horizontalArrangement = Arrangement.SpaceEvenly, modifier = Modifier.fillMaxWidth()) {
                     TextButton(onClick = { loopStart = player.currentPosition; loopEnd = -1L }) { Text("Set A") }
