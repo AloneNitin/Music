@@ -234,13 +234,13 @@ private fun HomePage(
             Box(Modifier.size(38.dp).clip(CircleShape).background(Green), contentAlignment = Alignment.Center) {
                 Icon(Icons.Default.GraphicEq, null, tint = Background)
             }
-            Text("  MyMusic", fontSize = 23.sp, fontWeight = FontWeight.ExtraBold)
+            Text("  MyPlayer", fontSize = 23.sp, fontWeight = FontWeight.ExtraBold)
             Spacer(Modifier.weight(1f))
             IconButton(onClick = onLibrary) { Icon(Icons.Default.LibraryMusic, "Library") }
         }
 
         Column(Modifier.weight(1f).padding(horizontal = 18.dp)) {
-            Text("Good music. Your phone.", fontSize = 24.sp, fontWeight = FontWeight.Bold)
+            Text("Your Music. Your World.", fontSize = 24.sp, fontWeight = FontWeight.Bold)
             Text("Listen to music saved on your device.", color = Secondary, fontSize = 13.sp)
             Spacer(Modifier.height(18.dp))
 
