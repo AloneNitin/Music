@@ -396,7 +396,7 @@ private fun NovaPlayerApp() {
                         }
                     } else
                     Column(Modifier.padding(horizontal = 12.dp)) {
-                        if (visible.isEmpty()) item {
+                        if (visible.isEmpty()) {
                             Text(if (tab == "Favorites") "No favorites yet. Tap the star on a video." else "No videos found on this device.",
                                 color = Muted, modifier = Modifier.padding(24.dp))
                         }
