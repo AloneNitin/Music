@@ -286,13 +286,13 @@ private fun NovaPlayerApp() {
                     if (dx < 0) {
                         val max = audio.getStreamMaxVolume(AudioManager.STREAM_MUSIC)
                         val now = audio.getStreamVolume(AudioManager.STREAM_MUSIC)
-                        audio.setStreamVolume(AudioManager.STREAM_MUSIC, (now - vertical.roundToInt()).coerceIn(0, max), 0)
+                        audio.setStreamVolume(AudioManager.STREAM_MUSIC, (now - (vertical / 18f).roundToInt()).coerceIn(0, max), 0)
                     } else {
                         val activity = context as? ComponentActivity
                         if (activity != null) {
                             val attrs = activity.window.attributes
                             val base = if (attrs.screenBrightness < 0f) 0.5f else attrs.screenBrightness
-                            attrs.screenBrightness = (base + vertical / 1000f).coerceIn(0.05f, 1f)
+                            attrs.screenBrightness = (base - vertical / 900f).coerceIn(0.05f, 1f)
                             activity.window.attributes = attrs
                         }
                     }
@@ -589,7 +589,7 @@ private fun PlayerScreen(
                 }
             }
         }
-        if (showTools) {
+        if (showTools && controlsVisible) {
             Column(Modifier.fillMaxWidth().background(SurfaceDark).padding(10.dp)) {
                 Row(horizontalArrangement = Arrangement.SpaceEvenly, modifier = Modifier.fillMaxWidth()) {
                     Box {
