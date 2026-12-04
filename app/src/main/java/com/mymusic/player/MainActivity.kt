@@ -185,7 +185,8 @@ private fun NovaPlayerApp() {
                 MediaItem.SubtitleConfiguration.Builder(subtitleUri!!).setMimeType(type).setLanguage("und").build()
             )).build()
         } else MediaItem.fromUri(video.uri)
-        val queue = videos.ifEmpty { listOf(video) }
+        val playlistQueue = if (tab == "Playlists" && selectedPlaylist != null) videos.filter { playlists[selectedPlaylist]?.contains(it.id.toString()) == true } else videos
+        val queue = playlistQueue.ifEmpty { listOf(video) }
         val startIndex = queue.indexOfFirst { it.id == video.id }.coerceAtLeast(0)
         val queueItems = queue.map { entry ->
             if (entry.id == video.id && subtitleUri != null) item else MediaItem.fromUri(entry.uri)
