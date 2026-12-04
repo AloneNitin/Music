@@ -196,7 +196,7 @@ private fun NovaPlayerApp() {
 
     MaterialTheme(colorScheme = darkColorScheme(primary = Cyan, background = Ink, surface = SurfaceDark, onSurface = Color.White)) {
         if (tab == "Player" && current != null) {
-            BackHandler { tab = "Home"; isFullScreen = false; requestedOrientation = android.content.pm.ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED }
+            BackHandler { tab = "Home"; isFullScreen = false; (context as? ComponentActivity)?.requestedOrientation = android.content.pm.ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED }
             PlayerScreen(
                 title = current!!.title, player = player, speed = speed, repeat = repeat,
                 onSpeed = { speed = it; player.setPlaybackParameters(PlaybackParameters(it)) },
@@ -204,7 +204,7 @@ private fun NovaPlayerApp() {
                 onSubtitle = { subtitlePicker.launch(arrayOf("text/*", "application/x-subrip", "application/octet-stream")) },
                 onFullscreen = {
                     isFullScreen = !isFullScreen
-                    requestedOrientation = if (isFullScreen) android.content.pm.ActivityInfo.SCREEN_ORIENTATION_LANDSCAPE
+                    (context as? ComponentActivity)?.requestedOrientation = if (isFullScreen) android.content.pm.ActivityInfo.SCREEN_ORIENTATION_LANDSCAPE
                     else android.content.pm.ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED
                 },
                 onPrevious = { player.seekToPreviousMediaItem() },
