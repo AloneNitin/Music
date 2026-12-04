@@ -146,7 +146,9 @@ private fun NovaPlayerApp() {
             }
             val config = MediaItem.SubtitleConfiguration.Builder(uri).setMimeType(mime)
                 .setLanguage("und").setSelectionFlags(C.SELECTION_FLAG_DEFAULT).build()
-            val item = MediaItem.Builder().setUri(current!!.uri).setSubtitleConfigurations(listOf(config)).build()
+            val itemBuilder = MediaItem.Builder().setUri(current!!.uri)
+            context.contentResolver.getType(current!!.uri)?.let { itemBuilder.setMimeType(it) }
+            val item = itemBuilder.setSubtitleConfigurations(listOf(config)).build()
             player.setMediaItem(item)
             player.prepare()
             player.seekTo(prefs.getLong("pos_${current!!.id}", 0L))
@@ -184,17 +186,23 @@ private fun NovaPlayerApp() {
         prefs.edit().putString("last_video", video.id.toString()).apply()
         history = (listOf(video.id.toString()) + history.filterNot { it == video.id.toString() }).take(30)
         prefs.edit().putStringSet("history", history.toSet()).apply()
+        val videoBuilder = MediaItem.Builder().setUri(video.uri)
+        context.contentResolver.getType(video.uri)?.let { videoBuilder.setMimeType(it) }
         val item = if (subtitleUri != null) {
             val type = if (context.contentResolver.getType(subtitleUri!!)?.contains("vtt") == true) MimeTypes.TEXT_VTT else MimeTypes.APPLICATION_SUBRIP
-            MediaItem.Builder().setUri(video.uri).setSubtitleConfigurations(listOf(
+            videoBuilder.setSubtitleConfigurations(listOf(
                 MediaItem.SubtitleConfiguration.Builder(subtitleUri!!).setMimeType(type).setLanguage("und").build()
             )).build()
-        } else MediaItem.fromUri(video.uri)
+        } else videoBuilder.build()
         val playlistQueue = if (tab == "Playlists" && selectedPlaylist != null) videos.filter { playlists[selectedPlaylist]?.contains(it.id.toString()) == true } else videos
         val queue = playlistQueue.ifEmpty { listOf(video) }
         val startIndex = queue.indexOfFirst { it.id == video.id }.coerceAtLeast(0)
         val queueItems = queue.map { entry ->
-            if (entry.id == video.id && subtitleUri != null) item else MediaItem.fromUri(entry.uri)
+            if (entry.id == video.id) item else {
+                val builder = MediaItem.Builder().setUri(entry.uri)
+                context.contentResolver.getType(entry.uri)?.let { builder.setMimeType(it) }
+                builder.build()
+            }
         }
         player.setMediaItems(queueItems, startIndex, prefs.getLong("pos_${video.id}", 0L))
         player.prepare()
@@ -206,7 +214,14 @@ private fun NovaPlayerApp() {
     DisposableEffect(player) {
         val listener = object : Player.Listener {
             override fun onPlayerError(error: androidx.media3.common.PlaybackException) {
-                playerError = error.message ?: "This video could not be played."
+                val cause = error.cause?.message
+                playerError = buildString {
+                    append(error.errorCodeName)
+                    append(": ")
+                    append(error.message ?: "This video could not be played.")
+                    if (!cause.isNullOrBlank()) append("\nDetails: ").append(cause)
+                    append("\n\nCheck that the file is a supported video format and can be opened by other players.")
+                }
             }
         }
         player.addListener(listener)
