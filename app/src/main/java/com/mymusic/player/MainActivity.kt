@@ -57,10 +57,10 @@ import androidx.media3.ui.TrackSelectionDialogBuilder
 import java.util.Locale
 import kotlin.math.roundToInt
 
-private val Ink = Color(0xFF080D18)
-private val SurfaceDark = Color(0xFF151F30)
-private val Cyan = Color(0xFF39D7D0)
-private val Muted = Color(0xFFAAB6C8)
+private val Ink = Color(0xFFFFFFFF)
+private val SurfaceDark = Color(0xFFF1F3F5)
+private val Cyan = Color(0xFF168A84)
+private val Muted = Color(0xFF667085)
 
 private data class VideoEntry(
     val id: Long,
@@ -75,8 +75,13 @@ private data class VideoEntry(
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        window.statusBarColor = android.graphics.Color.rgb(8, 13, 24)
-        window.navigationBarColor = android.graphics.Color.rgb(8, 13, 24)
+        window.statusBarColor = android.graphics.Color.WHITE
+        window.navigationBarColor = android.graphics.Color.WHITE
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
+            window.decorView.systemUiVisibility = window.decorView.systemUiVisibility or
+                android.view.View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR or
+                android.view.View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR
+        }
         setContent { NovaPlayerApp() }
     }
 
@@ -221,7 +226,15 @@ private fun NovaPlayerApp() {
         else -> filtered.sortedBy { it.title.lowercase(Locale.ROOT) }
     }
 
-    MaterialTheme(colorScheme = darkColorScheme(primary = Cyan, background = Ink, surface = SurfaceDark, onSurface = Color.White)) {
+    MaterialTheme(colorScheme = lightColorScheme(
+        primary = Cyan,
+        onPrimary = Color.White,
+        background = Ink,
+        onBackground = Color(0xFF17202A),
+        surface = SurfaceDark,
+        onSurface = Color(0xFF17202A),
+        secondary = Color(0xFF168A84)
+    )) {
         if (tab == "Player" && current != null) {
             BackHandler { tab = "Home"; isFullScreen = false; (context as? ComponentActivity)?.requestedOrientation = android.content.pm.ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED }
             PlayerScreen(
