@@ -165,7 +165,19 @@ private fun NovaPlayerApp() {
             MediaStore.Video.Media.DURATION, MediaStore.Video.Media.SIZE,
             MediaStore.Video.Media.DATE_ADDED, MediaStore.Video.Media.RELATIVE_PATH
         )
-        context.contentResolver.query(collection, columns, null, null, MediaStore.Video.Media.DATE_ADDED + " DESC")?.use { c ->
+        val selection: String?
+        val selectionArgs: Array<String>?
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+            selection = "${MediaStore.MediaColumns.IS_TRASHED}=0 AND ${MediaStore.MediaColumns.IS_PENDING}=0"
+            selectionArgs = null
+        } else if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+            selection = "${MediaStore.MediaColumns.IS_PENDING}=0"
+            selectionArgs = null
+        } else {
+            selection = null
+            selectionArgs = null
+        }
+        context.contentResolver.query(collection, columns, selection, selectionArgs, MediaStore.Video.Media.DATE_ADDED + " DESC")?.use { c ->
             val id = c.getColumnIndexOrThrow(MediaStore.Video.Media._ID)
             val name = c.getColumnIndexOrThrow(MediaStore.Video.Media.DISPLAY_NAME)
             val duration = c.getColumnIndexOrThrow(MediaStore.Video.Media.DURATION)
