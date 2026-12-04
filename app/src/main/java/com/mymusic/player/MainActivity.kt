@@ -164,9 +164,13 @@ private fun NovaPlayerApp() {
                 MediaItem.SubtitleConfiguration.Builder(subtitleUri!!).setMimeType(type).setLanguage("und").build()
             )).build()
         } else MediaItem.fromUri(video.uri)
-        player.setMediaItem(item)
+        val queue = videos.ifEmpty { listOf(video) }
+        val startIndex = queue.indexOfFirst { it.id == video.id }.coerceAtLeast(0)
+        val queueItems = queue.map { entry ->
+            if (entry.id == video.id && subtitleUri != null) item else MediaItem.fromUri(entry.uri)
+        }
+        player.setMediaItems(queueItems, startIndex, prefs.getLong("pos_${video.id}", 0L))
         player.prepare()
-        player.seekTo(prefs.getLong("pos_${video.id}", 0L))
         player.play()
         tab = "Player"
     }
@@ -351,6 +355,14 @@ private fun PlayerScreen(
 ) {
     var speedMenu by remember { mutableStateOf(false) }
     var showTools by remember { mutableStateOf(false) }
+    var loopStart by remember { mutableLongStateOf(-1L) }
+    var loopEnd by remember { mutableLongStateOf(-1L) }
+    LaunchedEffect(player, loopStart, loopEnd) {
+        while (true) {
+            if (loopStart >= 0L && loopEnd > loopStart && player.currentPosition >= loopEnd) player.seekTo(loopStart)
+            kotlinx.coroutines.delay(150)
+        }
+    }
     Column(Modifier.fillMaxSize().background(Color.Black)) {
         Row(Modifier.fillMaxWidth().background(Ink).padding(horizontal = 8.dp, vertical = 5.dp), verticalAlignment = Alignment.CenterVertically) {
             IconButton(onClick = onBack) { Icon(Icons.Default.ArrowBack, null, tint = Color.White) }
@@ -400,7 +412,12 @@ private fun PlayerScreen(
                     TextButton(onClick = { onDelay(-250L) }) { Text("Subtitle −250ms") }
                     TextButton(onClick = { onDelay(250L) }) { Text("Subtitle +250ms") }
                 }
-                Text("Double-tap left/right to seek 10 seconds. Swipe vertically on left for brightness and right for volume.", color = Muted, fontSize = 11.sp)
+                Row(horizontalArrangement = Arrangement.SpaceEvenly, modifier = Modifier.fillMaxWidth()) {
+                    TextButton(onClick = { loopStart = player.currentPosition; loopEnd = -1L }) { Text("Set A") }
+                    TextButton(onClick = { if (loopStart >= 0L) loopEnd = player.currentPosition }) { Text("Set B") }
+                    TextButton(onClick = { loopStart = -1L; loopEnd = -1L }) { Text("Clear A–B") }
+                }
+                Text(if (loopEnd > loopStart && loopStart >= 0L) "A–B repeat active" else "Double-tap left/right to seek 10 seconds. Swipe vertically on left for brightness and right for volume.", color = Muted, fontSize = 11.sp)
             }
         }
         Row(Modifier.fillMaxWidth().background(Ink), horizontalArrangement = Arrangement.SpaceEvenly, verticalAlignment = Alignment.CenterVertically) {
