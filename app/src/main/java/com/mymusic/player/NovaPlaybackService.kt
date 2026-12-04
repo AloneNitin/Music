@@ -93,7 +93,7 @@ class NovaPlaybackService : Service() {
             .setOngoing(player.isPlaying)
             .addAction(playIcon, playLabel, toggleIntent)
             .addAction(android.R.drawable.ic_menu_close_clear_cancel, "Stop", stopIntent)
-            .setStyle(NotificationCompat.MediaStyle().setShowActionsInCompactView(0))
+            .setStyle(androidx.media.app.NotificationCompat.MediaStyle().setShowActionsInCompactView(0))
             .setPriority(NotificationCompat.PRIORITY_LOW)
             .build()
     }
