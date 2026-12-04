@@ -243,7 +243,7 @@ private fun NovaPlayerApp() {
                 onAudioTracks = { TrackSelectionDialogBuilder(context, "Audio tracks", player, C.TRACK_TYPE_AUDIO).build().show() },
                 onTextTracks = { TrackSelectionDialogBuilder(context, "Subtitle tracks", player, C.TRACK_TYPE_TEXT).build().show() },
                 aspectMode = aspectMode, onAspect = { aspectMode = (aspectMode + 1) % 4 },
-                rotation = rotation, onRotate = { rotation = (rotation + 90) % 360 }
+                rotationDegrees = rotation, onRotate = { rotation = (rotation + 90) % 360 }
             )
             playerError?.let { msg ->
                 AlertDialog(onDismissRequest = { playerError = null }, title = { Text("Nova Player") },
@@ -315,6 +315,15 @@ private fun NovaPlayerApp() {
                                 onFavorite = {
                                     favorites = if (favorites.contains(video.id.toString())) favorites - video.id.toString() else favorites + video.id.toString()
                                     prefs.edit().putStringSet("favorites", favorites).apply()
+                                },
+                                onInfo = { fileInfo = video },
+                                onShare = {
+                                    val send = Intent(Intent.ACTION_SEND).apply {
+                                        type = "video/*"
+                                        putExtra(Intent.EXTRA_STREAM, video.uri)
+                                        addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                                    }
+                                    context.startActivity(Intent.createChooser(send, "Share video"))
                                 })
                         }
                     }
