@@ -1,41 +1,27 @@
-# MyShare Media Suite
+# MyMusic
 
-Two separate offline-first Android apps in one repository:
+MyMusic is a native Android offline music player. It scans audio stored on the phone and plays it locally. It does not stream music from Spotify or other online services.
 
-- **MyMusic** — local audio library and background playback.
-- **MyVideo** — local video library and playback.
+## Features
+- Spotify-inspired dark interface with green accents
+- Home, Search, and Your Library tabs
+- Scans local audio using Android MediaStore
+- Search by song, artist, or album
+- Playback queue with previous, play/pause, and next controls
+- Mini-player above the bottom navigation
+- Android runtime permission handling for local audio
 
-Both apps use Kotlin, Jetpack Compose, and AndroidX Media3. No server, account, API key, or paid service is required for local playback.
+## Build
+The GitHub Actions workflow builds a debug APK using JDK 17 and Gradle 8.9.
 
-## Build both APKs on GitHub
+1. Open the Actions tab.
+2. Select **Build MyMusic APK**.
+3. Run workflow or wait for a push build.
+4. Download the **MyMusic-debug-apk** artifact from a successful run.
 
-1. Create a GitHub repository.
-2. Upload the contents of this ZIP to the repository root (not the ZIP file itself).
-3. Open **Actions** and enable GitHub Actions if prompted.
-4. Run **Build Android APKs** from the Actions tab, or push a commit to `main`.
-5. Open the completed workflow run and download the `MyMusic-debug-apk` and `MyVideo-debug-apk` artifacts.
+The APK path is `app/build/outputs/apk/debug/app-debug.apk`.
 
-The workflow builds:
-- `mymusic/build/outputs/apk/debug/mymusic-debug.apk`
-- `myvideo/build/outputs/apk/debug/myvideo-debug.apk`
-
-## Local build
-
-Requires JDK 17, Android SDK platform 35, and Gradle 8.9:
-
-```bash
-gradle :mymusic:assembleDebug :myvideo:assembleDebug
-```
-
-## App IDs
-
-- MyMusic: `com.mymusic.player`
-- MyVideo: `com.myvideo.player`
-
-## Notes
-
-- Audio/video are selected through Android's system file picker. This avoids broad storage access permissions.
-- MyMusic uses a MediaSessionService so playback can continue when the app is backgrounded.
-- MyVideo plays selected local files using Media3's PlayerView.
-- Debug APKs are for testing and are not Play Store release-signed builds.
-- GitHub Actions minutes and artifact retention are subject to GitHub's current plan limits.
+## Requirements
+- Android 6.0 (API 23) or newer
+- JDK 17
+- Android Gradle Plugin 8.7.3
