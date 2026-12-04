@@ -91,7 +91,7 @@ class MainActivity : ComponentActivity() {
 private fun NovaPlayerApp() {
     val context = LocalContext.current
     val prefs = remember { context.getSharedPreferences("nova_player", 0) }
-    val player = remember { ExoPlayer.Builder(context).build() }
+    val player = remember { NovaPlayerEngine.get(context) }
     var videos by remember { mutableStateOf(emptyList<VideoEntry>()) }
     var current by remember { mutableStateOf<VideoEntry?>(null) }
     var search by remember { mutableStateOf("") }
@@ -133,6 +133,7 @@ private fun NovaPlayerApp() {
             player.prepare()
             player.seekTo(prefs.getLong("pos_${current!!.id}", 0L))
             player.play()
+            NovaPlaybackService.start(context)
         }
     }
 
@@ -179,6 +180,7 @@ private fun NovaPlayerApp() {
         player.setMediaItems(queueItems, startIndex, prefs.getLong("pos_${video.id}", 0L))
         player.prepare()
         player.play()
+        NovaPlaybackService.start(context)
         tab = "Player"
     }
 
@@ -192,7 +194,6 @@ private fun NovaPlayerApp() {
         onDispose {
             current?.let { prefs.edit().putLong("pos_${it.id}", player.currentPosition).apply() }
             player.removeListener(listener)
-            player.release()
         }
     }
     LaunchedEffect(permission) { if (permission) refresh() }
@@ -345,7 +346,7 @@ private fun NovaPlayerApp() {
                     val uri = Uri.parse(networkUrl.trim())
                     if (uri.scheme == "http" || uri.scheme == "https") {
                         current = VideoEntry(-1, uri.lastPathSegment ?: "Network video", uri, 0, 0, 0, "Network")
-                        player.setMediaItem(MediaItem.fromUri(uri)); player.prepare(); player.play(); tab = "Player"; networkDialog = false
+                        player.setMediaItem(MediaItem.fromUri(uri)); player.prepare(); player.play(); NovaPlaybackService.start(context); tab = "Player"; networkDialog = false
                     }
                 }) { Text("Play") } },
                 dismissButton = { TextButton(onClick = { networkDialog = false }) { Text("Cancel") } })
