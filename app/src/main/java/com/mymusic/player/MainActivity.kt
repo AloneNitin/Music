@@ -59,7 +59,7 @@ import kotlin.math.roundToInt
 
 private val Ink = Color(0xFFFFFFFF)
 private val SurfaceDark = Color(0xFFF1F3F5)
-private val Cyan = Color(0xFF168A84)
+private val Red = Color(0xFFE53935)
 private val Muted = Color(0xFF667085)
 
 private data class VideoEntry(
@@ -254,13 +254,13 @@ private fun NovaPlayerApp() {
     }
 
     MaterialTheme(colorScheme = lightColorScheme(
-        primary = Cyan,
+        primary = Color.Black,
         onPrimary = Color.White,
         background = Ink,
         onBackground = Color(0xFF17202A),
         surface = SurfaceDark,
         onSurface = Color(0xFF17202A),
-        secondary = Color(0xFF168A84)
+        secondary = Red
     )) {
         if (tab == "Player" && current != null) {
             BackHandler { tab = "Home"; isFullScreen = false; (context as? ComponentActivity)?.requestedOrientation = android.content.pm.ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED }
@@ -301,14 +301,14 @@ private fun NovaPlayerApp() {
                 rotationDegrees = rotation, onRotate = { rotation = (rotation + 90) % 360 }
             )
             playerError?.let { msg ->
-                AlertDialog(onDismissRequest = { playerError = null }, title = { Text("Nova Player") },
+                AlertDialog(onDismissRequest = { playerError = null }, title = { Text("Novaplay") },
                     text = { Text(msg) }, confirmButton = { TextButton(onClick = { playerError = null }) { Text("OK") } })
             }
         } else {
             Column(Modifier.fillMaxSize().background(Ink)) {
                 Row(Modifier.fillMaxWidth().padding(horizontal = 18.dp, vertical = 16.dp), verticalAlignment = Alignment.CenterVertically) {
                     Column(Modifier.weight(1f)) {
-                        Text("NOVA PLAYER", color = Cyan, fontWeight = FontWeight.Black, fontSize = 23.sp, letterSpacing = 2.sp)
+                        Text("NOVAPLAY", color = Red, fontWeight = FontWeight.Black, fontSize = 23.sp, letterSpacing = 2.sp)
                         Text("Your videos. Your control.", color = Muted, fontSize = 11.sp)
                     }
                     IconButton(onClick = { networkDialog = true }) { Icon(Icons.Default.Language, "Network video") }
@@ -316,7 +316,7 @@ private fun NovaPlayerApp() {
                 }
                 if (current != null) {
                     Row(Modifier.fillMaxWidth().padding(horizontal = 14.dp).background(SurfaceDark, RoundedCornerShape(12.dp)).clickable { tab = "Player" }.padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
-                        Icon(Icons.Default.PlayCircle, null, tint = Cyan)
+                        Icon(Icons.Default.PlayCircle, null, tint = Red)
                         Spacer(Modifier.width(10.dp))
                         Column(Modifier.weight(1f)) {
                             Text("Continue watching", color = Muted, fontSize = 11.sp)
@@ -347,7 +347,7 @@ private fun NovaPlayerApp() {
                 if (!permission) {
                     Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                         Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                            Icon(Icons.Default.VideoLibrary, null, tint = Cyan, modifier = Modifier.size(54.dp))
+                            Icon(Icons.Default.VideoLibrary, null, tint = Red, modifier = Modifier.size(54.dp))
                             Text("Allow video access to scan your phone")
                             Button(onClick = { permissionLauncher.launch(videoPermission()) }) { Text("Allow access") }
                         }
@@ -370,7 +370,7 @@ private fun NovaPlayerApp() {
                             LazyColumn(contentPadding = PaddingValues(horizontal = 12.dp)) {
                                 items(playlists.keys.toList(), key = { it }) { name ->
                                     Row(Modifier.fillMaxWidth().padding(vertical = 5.dp).background(SurfaceDark, RoundedCornerShape(12.dp)).clickable { selectedPlaylist = name }.padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
-                                        Icon(Icons.Default.QueueMusic, null, tint = Cyan)
+                                        Icon(Icons.Default.QueueMusic, null, tint = Red)
                                         Spacer(Modifier.width(12.dp))
                                         Text(name, modifier = Modifier.weight(1f))
                                         Text("${playlists[name]?.size ?: 0} videos", color = Muted)
@@ -381,7 +381,7 @@ private fun NovaPlayerApp() {
                             LazyColumn(contentPadding = PaddingValues(horizontal = 12.dp)) {
                                 items(visible, key = { it.id.toString() }) { video ->
                                     Row(Modifier.fillMaxWidth().padding(vertical = 5.dp).background(SurfaceDark, RoundedCornerShape(12.dp)).clickable { playVideo(video) }.padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
-                                        Icon(Icons.Default.Movie, null, tint = Cyan)
+                                        Icon(Icons.Default.Movie, null, tint = Red)
                                         Spacer(Modifier.width(10.dp))
                                         Text(video.title, modifier = Modifier.weight(1f), maxLines = 1)
                                         TextButton(onClick = {
@@ -477,7 +477,7 @@ private fun VideoRow(video: VideoEntry, isFavorite: Boolean, isFolder: Boolean, 
     Row(Modifier.fillMaxWidth().padding(vertical = 5.dp).background(SurfaceDark, RoundedCornerShape(12.dp))
         .clickable(onClick = onClick).padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
         Box(Modifier.size(62.dp, 48.dp).background(Color(0xFF263B54), RoundedCornerShape(8.dp)), contentAlignment = Alignment.Center) {
-            Icon(if (isFolder) Icons.Default.Folder else Icons.Default.Movie, null, tint = Cyan, modifier = Modifier.size(30.dp))
+            Icon(if (isFolder) Icons.Default.Folder else Icons.Default.Movie, null, tint = Red, modifier = Modifier.size(30.dp))
         }
         Spacer(Modifier.width(12.dp))
         Column(Modifier.weight(1f)) {
@@ -486,7 +486,7 @@ private fun VideoRow(video: VideoEntry, isFavorite: Boolean, isFolder: Boolean, 
         }
         if (!isFolder) {
             var menu by remember { mutableStateOf(false) }
-            IconButton(onClick = onFavorite) { Icon(if (isFavorite) Icons.Default.Favorite else Icons.Default.FavoriteBorder, "Favorite", tint = if (isFavorite) Cyan else Muted) }
+            IconButton(onClick = onFavorite) { Icon(if (isFavorite) Icons.Default.Favorite else Icons.Default.FavoriteBorder, "Favorite", tint = if (isFavorite) Red else Muted) }
             Box {
                 IconButton(onClick = { menu = true }) { Icon(Icons.Default.MoreVert, "More options", tint = Muted) }
                 DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
@@ -496,7 +496,7 @@ private fun VideoRow(video: VideoEntry, isFavorite: Boolean, isFolder: Boolean, 
                 }
             }
         }
-        Icon(Icons.Default.PlayArrow, null, tint = Cyan)
+        Icon(Icons.Default.PlayArrow, null, tint = Red)
     }
 }
 
@@ -527,7 +527,7 @@ private fun PlayerScreen(
             IconButton(onClick = onBack) { Icon(Icons.Default.ArrowBack, null, tint = Color.White) }
             Text(title, color = Color.White, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
             IconButton(onClick = onFullscreen) { Icon(Icons.Default.ScreenRotation, "Landscape", tint = Color.White) }
-            IconButton(onClick = { showTools = !showTools }) { Icon(Icons.Default.Tune, "Player tools", tint = Cyan) }
+            IconButton(onClick = { showTools = !showTools }) { Icon(Icons.Default.Tune, "Player tools", tint = Red) }
         }
         Box(Modifier.fillMaxWidth().weight(1f)) {
             AndroidView(modifier = Modifier.fillMaxSize(), factory = { ctx ->
@@ -619,7 +619,7 @@ private fun PlayerScreen(
         Row(Modifier.fillMaxWidth().background(Ink), horizontalArrangement = Arrangement.SpaceEvenly, verticalAlignment = Alignment.CenterVertically) {
             IconButton(onClick = onPrevious) { Icon(Icons.Default.SkipPrevious, "Previous", tint = Color.White) }
             IconButton(onClick = { player.seekTo((player.currentPosition - 10_000L).coerceAtLeast(0L)) }) { Icon(Icons.Default.Replay10, "Back 10 seconds", tint = Color.White) }
-            IconButton(onClick = { if (player.isPlaying) player.pause() else player.play() }) { Icon(if (player.isPlaying) Icons.Default.Pause else Icons.Default.PlayArrow, "Play pause", tint = Cyan, modifier = Modifier.size(36.dp)) }
+            IconButton(onClick = { if (player.isPlaying) player.pause() else player.play() }) { Icon(if (player.isPlaying) Icons.Default.Pause else Icons.Default.PlayArrow, "Play pause", tint = Red, modifier = Modifier.size(36.dp)) }
             IconButton(onClick = { player.seekTo(player.currentPosition + 10_000L) }) { Icon(Icons.Default.Forward10, "Forward 10 seconds", tint = Color.White) }
             IconButton(onClick = onNext) { Icon(Icons.Default.SkipNext, "Next", tint = Color.White) }
         }
