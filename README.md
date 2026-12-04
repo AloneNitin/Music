@@ -1,25 +1,29 @@
-# MyMusic
+# MyPlayer
 
-MyMusic is a native Android offline music player. It scans audio stored on the phone and plays it locally. It does not stream music from Spotify or other online services.
+MyPlayer is a native Android music player with a Spotify-inspired dark interface and emerald-green identity.
 
 ## Features
-- Spotify-inspired dark interface with green accents
 - Home, Search, and Your Library tabs
-- Scans local audio using Android MediaStore
-- Search by song, artist, or album
+- Custom MyPlayer launcher icon and branding
+- Scans music stored on the Android device using MediaStore
+- Search local songs by title, artist, or album
+- Home screen album carousel; tap an album to start playing its tracks
+- Local song library with refresh
 - Playback queue with previous, play/pause, and next controls
-- Mini-player above the bottom navigation
-- Android runtime permission handling for local audio
+- Persistent mini-player while browsing the app
 
-## Build
-The GitHub Actions workflow builds a debug APK using JDK 17 and Gradle 8.9.
+## Music source
+This build plays audio files available on the user's Android device. It does not include Spotify's licensed streaming catalogue or stream copyrighted songs from third-party services.
 
-1. Open the Actions tab.
-2. Select **Build MyMusic APK**.
-3. Run workflow or wait for a push build.
-4. Download the **MyMusic-debug-apk** artifact from a successful run.
+## Build an APK
+The GitHub Actions workflow builds a debug APK using JDK 17 and Gradle.
 
-The APK path is `app/build/outputs/apk/debug/app-debug.apk`.
+1. Open the **Actions** tab in this repository.
+2. Select **Build MyPlayer APK**.
+3. Run the workflow, or wait for the automatic build after a commit.
+4. Open the successful workflow run and download the **MyPlayer-debug-apk** artifact.
+
+APK output: `app/build/outputs/apk/debug/app-debug.apk`.
 
 ## Requirements
 - Android 6.0 (API 23) or newer
