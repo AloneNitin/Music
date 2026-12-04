@@ -520,13 +520,13 @@ private fun PlayerScreen(
     var loopStart by remember { mutableLongStateOf(-1L) }
     var loopEnd by remember { mutableLongStateOf(-1L) }
     var controlsVisible by remember { mutableStateOf(true) }
+    var controlsTouchKey by remember { mutableIntStateOf(0) }
     var gestureHint by remember { mutableStateOf<String?>(null) }
     var gestureProgress by remember { mutableFloatStateOf(0.5f) }
-    LaunchedEffect(controlsVisible) {
-        if (controlsVisible) {
-            kotlinx.coroutines.delay(3000)
-            controlsVisible = false
-        }
+    LaunchedEffect(controlsTouchKey) {
+        controlsVisible = true
+        kotlinx.coroutines.delay(3000)
+        controlsVisible = false
     }
     LaunchedEffect(gestureHint) {
         if (gestureHint != null) {
@@ -543,10 +543,10 @@ private fun PlayerScreen(
     Column(Modifier.fillMaxSize().background(Color.Black)) {
         if (controlsVisible) {
             Row(Modifier.fillMaxWidth().background(Color(0xFF202124)).padding(horizontal = 8.dp, vertical = 5.dp), verticalAlignment = Alignment.CenterVertically) {
-                IconButton(onClick = onBack) { Icon(Icons.Default.ArrowBack, null, tint = Color.White) }
+                IconButton(onClick = { controlsTouchKey++; onBack() }) { Icon(Icons.Default.ArrowBack, null, tint = Color.White) }
                 Text(title, color = Color.White, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
-                IconButton(onClick = onFullscreen) { Icon(Icons.Default.ScreenRotation, "Auto rotate", tint = Color.White) }
-                IconButton(onClick = { showTools = !showTools }) { Icon(Icons.Default.Tune, "Player tools", tint = Red) }
+                IconButton(onClick = { controlsTouchKey++; onFullscreen() }) { Icon(Icons.Default.ScreenRotation, "Auto rotate", tint = Color.White) }
+                IconButton(onClick = { controlsTouchKey++; showTools = !showTools }) { Icon(Icons.Default.Tune, "Player tools", tint = Red) }
             }
         }
         Box(Modifier.fillMaxWidth().weight(1f)) {
@@ -563,11 +563,11 @@ private fun PlayerScreen(
             })
             Box(Modifier.fillMaxSize().pointerInput(Unit) {
                 detectTapGestures(
-                    onTap = { controlsVisible = !controlsVisible },
+                    onTap = { controlsTouchKey++ },
                     onDoubleTap = { point ->
                         val forward = point.x > size.width / 2
                         onSeek(if (forward) 10_000L else -10_000L)
-                        controlsVisible = true
+                        controlsTouchKey++
                     }
                 )
             })
@@ -654,16 +654,30 @@ private fun PlayerScreen(
             }
         }
         if (controlsVisible) {
-            Row(Modifier.fillMaxWidth().background(Color(0xFF202124)), horizontalArrangement = Arrangement.SpaceEvenly, verticalAlignment = Alignment.CenterVertically) {
-                IconButton(onClick = onPrevious) { Icon(Icons.Default.SkipPrevious, "Previous", tint = Color.White) }
-                IconButton(onClick = { onSeek(-10_000L) }) { Icon(Icons.Default.Replay10, "Back 10 seconds", tint = Color.White) }
-                IconButton(onClick = { if (isPlaying) player.pause() else player.play() }) {
-                    Icon(if (isPlaying) Icons.Default.Pause else Icons.Default.PlayArrow, "Play pause", tint = Red, modifier = Modifier.size(36.dp))
+            Row(Modifier.fillMaxWidth().background(Color(0xF21B1B1F)).padding(vertical = 10.dp), horizontalArrangement = Arrangement.SpaceEvenly, verticalAlignment = Alignment.CenterVertically) {
+                PlayerControlIcon(Icons.Default.SkipPrevious, "Previous", onClick = { controlsTouchKey++; onPrevious() })
+                PlayerControlIcon(Icons.Default.Replay10, "Back 10 seconds", onClick = { controlsTouchKey++; onSeek(-10_000L) })
+                Box(Modifier.size(58.dp).background(Red, RoundedCornerShape(22.dp)).clickable {
+                    controlsTouchKey++
+                    if (isPlaying) player.pause() else player.play()
+                }, contentAlignment = Alignment.Center) {
+                    Icon(if (isPlaying) Icons.Default.Pause else Icons.Default.PlayArrow, "Play pause", tint = Color.White, modifier = Modifier.size(34.dp))
                 }
-                IconButton(onClick = { onSeek(10_000L) }) { Icon(Icons.Default.Forward10, "Forward 10 seconds", tint = Color.White) }
-                IconButton(onClick = onNext) { Icon(Icons.Default.SkipNext, "Next", tint = Color.White) }
+                PlayerControlIcon(Icons.Default.Forward10, "Forward 10 seconds", onClick = { controlsTouchKey++; onSeek(10_000L) })
+                PlayerControlIcon(Icons.Default.SkipNext, "Next", onClick = { controlsTouchKey++; onNext() })
             }
         }
+    }
+}
+
+
+@Composable
+private fun PlayerControlIcon(icon: androidx.compose.ui.graphics.vector.ImageVector, description: String, onClick: () -> Unit) {
+    Box(
+        Modifier.size(46.dp).background(Color(0xFF34343A), RoundedCornerShape(16.dp)).clickable(onClick = onClick),
+        contentAlignment = Alignment.Center
+    ) {
+        Icon(icon, description, tint = Color.White, modifier = Modifier.size(25.dp))
     }
 }
 
