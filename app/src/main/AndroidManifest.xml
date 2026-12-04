@@ -9,7 +9,7 @@
     <uses-permission android:name="android.permission.WAKE_LOCK" />
     <application
         android:allowBackup="false"
-        android:label="Nova Player"
+        android:label="Novaplay"
         android:icon="@drawable/ic_myplayer"
         android:theme="@android:style/Theme.Material.Light.NoActionBar"
         android:supportsRtl="true">
