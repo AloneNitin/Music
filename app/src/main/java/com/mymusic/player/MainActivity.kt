@@ -14,6 +14,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -267,6 +268,27 @@ private fun HomePage(
             Spacer(Modifier.height(22.dp))
             Text("Your music", fontSize = 21.sp, fontWeight = FontWeight.Bold)
             Spacer(Modifier.height(8.dp))
+
+            if (hasPermission && songs.isNotEmpty()) {
+                Text("Albums", color = Secondary, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
+                Spacer(Modifier.height(8.dp))
+                val albums = songs.groupBy { it.album }.entries.toList()
+                LazyRow(horizontalArrangement = Arrangement.spacedBy(10.dp), contentPadding = PaddingValues(end = 8.dp)) {
+                    items(albums, key = { it.key }) { album ->
+                        Column(Modifier.width(132.dp).clip(RoundedCornerShape(14.dp)).background(Panel)
+                            .clickable { album.value.firstOrNull()?.let(onPlay) }.padding(10.dp)) {
+                            Box(Modifier.fillMaxWidth().height(92.dp).clip(RoundedCornerShape(10.dp))
+                                .background(Brush.linearGradient(listOf(Color(0xFF176B43), Color(0xFF263B31)))), contentAlignment = Alignment.Center) {
+                                Icon(Icons.Default.Album, null, tint = Green, modifier = Modifier.size(42.dp))
+                            }
+                            Spacer(Modifier.height(8.dp))
+                            Text(album.key, maxLines = 1, overflow = TextOverflow.Ellipsis, fontWeight = FontWeight.Bold, fontSize = 13.sp)
+                            Text("${album.value.size} tracks", color = Secondary, fontSize = 11.sp)
+                        }
+                    }
+                }
+                Spacer(Modifier.height(16.dp))
+            }
 
             if (!hasPermission) {
                 EmptyState("Find music on your phone", "Allow audio access to scan your local songs.", "Allow access", onPermission)
