@@ -1,438 +1,418 @@
 package com.mymusic.player
 
 import android.Manifest
+import android.app.PictureInPictureParams
 import android.content.ContentUris
 import android.content.pm.PackageManager
+import android.content.res.Configuration
+import android.media.AudioManager
+import android.net.Uri
 import android.os.Build
 import android.os.Bundle
 import android.provider.MediaStore
+import android.view.ViewGroup
+import android.widget.FrameLayout
 import androidx.activity.ComponentActivity
+import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.gestures.detectVerticalDragGestures
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
+import androidx.compose.ui.viewinterop.AndroidView
 import androidx.core.content.ContextCompat
 import androidx.media3.common.MediaItem
 import androidx.media3.common.Player
+import androidx.media3.common.PlaybackParameters
+import androidx.media3.common.MimeTypes
 import androidx.media3.exoplayer.ExoPlayer
+import androidx.media3.ui.PlayerView
+import java.util.Locale
+import kotlin.math.roundToInt
 
-private val Background = Color(0xFF101010)
-private val Panel = Color(0xFF242424)
-private val Green = Color(0xFF1ED760)
-private val Secondary = Color(0xFFB3B3B3)
+private val Ink = Color(0xFF080D18)
+private val SurfaceDark = Color(0xFF151F30)
+private val Cyan = Color(0xFF39D7D0)
+private val Muted = Color(0xFFAAB6C8)
 
-private data class Song(
+private data class VideoEntry(
     val id: Long,
     val title: String,
-    val artist: String,
-    val album: String,
+    val uri: Uri,
     val duration: Long,
-    val uri: android.net.Uri
+    val size: Long,
+    val date: Long,
+    val folder: String
 )
 
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        window.statusBarColor = android.graphics.Color.rgb(16, 16, 16)
-        window.navigationBarColor = android.graphics.Color.rgb(8, 8, 8)
-        setContent { MyMusicApp() }
+        window.statusBarColor = android.graphics.Color.rgb(8, 13, 24)
+        window.navigationBarColor = android.graphics.Color.rgb(8, 13, 24)
+        setContent { NovaPlayerApp() }
+    }
+
+    override fun onUserLeaveHint() {
+        super.onUserLeaveHint()
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            try { enterPictureInPictureMode(PictureInPictureParams.Builder().build()) } catch (_: Exception) { }
+        }
     }
 }
 
 @Composable
-private fun MyMusicApp() {
-    val context = androidx.compose.ui.platform.LocalContext.current
+private fun NovaPlayerApp() {
+    val context = LocalContext.current
+    val prefs = remember { context.getSharedPreferences("nova_player", 0) }
     val player = remember { ExoPlayer.Builder(context).build() }
-    var songs by remember { mutableStateOf(emptyList<Song>()) }
-    var currentSong by remember { mutableStateOf<Song?>(null) }
-    var playing by remember { mutableStateOf(false) }
-    var tab by remember { mutableStateOf(0) }
+    var videos by remember { mutableStateOf(emptyList<VideoEntry>()) }
+    var current by remember { mutableStateOf<VideoEntry?>(null) }
     var search by remember { mutableStateOf("") }
-    var hasPermission by remember {
-        mutableStateOf(ContextCompat.checkSelfPermission(context, audioPermission()) == PackageManager.PERMISSION_GRANTED)
+    var tab by remember { mutableStateOf("Home") }
+    var permission by remember {
+        mutableStateOf(ContextCompat.checkSelfPermission(context, videoPermission()) == PackageManager.PERMISSION_GRANTED)
+    }
+    var favorites by remember { mutableStateOf(prefs.getStringSet("favorites", emptySet())?.toSet() ?: emptySet()) }
+    var history by remember { mutableStateOf(prefs.getStringSet("history", emptySet())?.toList() ?: emptyList()) }
+    var speed by remember { mutableFloatStateOf(1f) }
+    var repeat by remember { mutableStateOf(false) }
+    var sort by remember { mutableStateOf("Name") }
+    var networkDialog by remember { mutableStateOf(false) }
+    var networkUrl by remember { mutableStateOf("") }
+    var isFullScreen by remember { mutableStateOf(false) }
+    var subtitleUri by remember { mutableStateOf<Uri?>(null) }
+    var subtitleDelay by remember { mutableLongStateOf(0L) }
+    var playerError by remember { mutableStateOf<String?>(null) }
+
+    val permissionLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) {
+        permission = it
+    }
+    val subtitlePicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        if (uri != null && current != null) {
+            try { context.contentResolver.takePersistableUriPermission(uri, android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION) } catch (_: Exception) { }
+            subtitleUri = uri
+            val mime = when (context.contentResolver.getType(uri)?.lowercase(Locale.ROOT)) {
+                "application/x-subrip" -> MimeTypes.APPLICATION_SUBRIP
+                "text/vtt" -> MimeTypes.TEXT_VTT
+                else -> MimeTypes.APPLICATION_SUBRIP
+            }
+            val config = MediaItem.SubtitleConfiguration.Builder(uri).setMimeType(mime)
+                .setLanguage("und").setSelectionFlags(C.SELECTION_FLAG_DEFAULT).build()
+            val item = MediaItem.Builder().setUri(current!!.uri).setSubtitleConfigurations(listOf(config)).build()
+            player.setMediaItem(item)
+            player.prepare()
+            player.seekTo(prefs.getLong("pos_${current!!.id}", 0L))
+            player.play()
+        }
     }
 
-    val permissionRequest = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) {
-        hasPermission = it
-    }
-
-    fun refreshSongs() {
-        val result = mutableListOf<Song>()
-        val collection = MediaStore.Audio.Media.EXTERNAL_CONTENT_URI
+    fun refresh() {
+        val list = mutableListOf<VideoEntry>()
+        val collection = MediaStore.Video.Media.EXTERNAL_CONTENT_URI
         val columns = arrayOf(
-            MediaStore.Audio.Media._ID,
-            MediaStore.Audio.Media.TITLE,
-            MediaStore.Audio.Media.ARTIST,
-            MediaStore.Audio.Media.ALBUM,
-            MediaStore.Audio.Media.DURATION
+            MediaStore.Video.Media._ID, MediaStore.Video.Media.DISPLAY_NAME,
+            MediaStore.Video.Media.DURATION, MediaStore.Video.Media.SIZE,
+            MediaStore.Video.Media.DATE_ADDED, MediaStore.Video.Media.RELATIVE_PATH
         )
-        val filter = MediaStore.Audio.Media.IS_MUSIC + " != 0"
-        context.contentResolver.query(collection, columns, filter, null, MediaStore.Audio.Media.TITLE + " ASC")?.use { cursor ->
-            val idIndex = cursor.getColumnIndexOrThrow(MediaStore.Audio.Media._ID)
-            val titleIndex = cursor.getColumnIndexOrThrow(MediaStore.Audio.Media.TITLE)
-            val artistIndex = cursor.getColumnIndexOrThrow(MediaStore.Audio.Media.ARTIST)
-            val albumIndex = cursor.getColumnIndexOrThrow(MediaStore.Audio.Media.ALBUM)
-            val durationIndex = cursor.getColumnIndexOrThrow(MediaStore.Audio.Media.DURATION)
-            while (cursor.moveToNext()) {
-                val id = cursor.getLong(idIndex)
-                result.add(
-                    Song(
-                        id,
-                        cursor.getString(titleIndex) ?: "Unknown title",
-                        cursor.getString(artistIndex)?.takeUnless { it == "<unknown>" } ?: "Unknown artist",
-                        cursor.getString(albumIndex) ?: "Unknown album",
-                        cursor.getLong(durationIndex),
-                        ContentUris.withAppendedId(collection, id)
-                    )
-                )
+        context.contentResolver.query(collection, columns, null, null, MediaStore.Video.Media.DATE_ADDED + " DESC")?.use { c ->
+            val id = c.getColumnIndexOrThrow(MediaStore.Video.Media._ID)
+            val name = c.getColumnIndexOrThrow(MediaStore.Video.Media.DISPLAY_NAME)
+            val duration = c.getColumnIndexOrThrow(MediaStore.Video.Media.DURATION)
+            val size = c.getColumnIndexOrThrow(MediaStore.Video.Media.SIZE)
+            val date = c.getColumnIndexOrThrow(MediaStore.Video.Media.DATE_ADDED)
+            val folder = c.getColumnIndex(MediaStore.Video.Media.RELATIVE_PATH)
+            while (c.moveToNext()) {
+                val videoId = c.getLong(id)
+                list.add(VideoEntry(videoId, c.getString(name) ?: "Video", ContentUris.withAppendedId(collection, videoId),
+                    c.getLong(duration), c.getLong(size), c.getLong(date), if (folder >= 0) c.getString(folder) ?: "Videos" else "Videos"))
             }
         }
-        songs = result
+        videos = list
     }
 
-    fun startSong(song: Song) {
-        val startIndex = songs.indexOf(song).coerceAtLeast(0)
-        player.setMediaItems(songs.map { MediaItem.fromUri(it.uri) }, startIndex, 0L)
+    fun playVideo(video: VideoEntry) {
+        current = video
+        prefs.edit().putString("last_video", video.id.toString()).apply()
+        history = (listOf(video.id.toString()) + history.filterNot { it == video.id.toString() }).take(30)
+        prefs.edit().putStringSet("history", history.toSet()).apply()
+        val item = if (subtitleUri != null) {
+            val type = if (context.contentResolver.getType(subtitleUri!!)?.contains("vtt") == true) MimeTypes.TEXT_VTT else MimeTypes.APPLICATION_SUBRIP
+            MediaItem.Builder().setUri(video.uri).setSubtitleConfigurations(listOf(
+                MediaItem.SubtitleConfiguration.Builder(subtitleUri!!).setMimeType(type).setLanguage("und").build()
+            )).build()
+        } else MediaItem.fromUri(video.uri)
+        player.setMediaItem(item)
         player.prepare()
+        player.seekTo(prefs.getLong("pos_${video.id}", 0L))
         player.play()
-        currentSong = song
-        playing = true
+        tab = "Player"
     }
 
     DisposableEffect(player) {
         val listener = object : Player.Listener {
-            override fun onIsPlayingChanged(isPlaying: Boolean) { playing = isPlaying }
-            override fun onMediaItemTransition(mediaItem: MediaItem?, reason: Int) {
-                val index = player.currentMediaItemIndex
-                if (index >= 0 && index < songs.size) currentSong = songs[index]
+            override fun onPlayerError(error: androidx.media3.common.PlaybackException) {
+                playerError = error.message ?: "This video could not be played."
             }
         }
         player.addListener(listener)
         onDispose {
+            current?.let { prefs.edit().putLong("pos_${it.id}", player.currentPosition).apply() }
             player.removeListener(listener)
             player.release()
         }
     }
+    LaunchedEffect(permission) { if (permission) refresh() }
+    LaunchedEffect(player.isPlaying) { }
 
-    LaunchedEffect(hasPermission) {
-        if (hasPermission) refreshSongs()
+    val filtered = videos.filter { it.title.contains(search, true) || it.folder.contains(search, true) }
+    val ordered = when (sort) {
+        "Date" -> filtered.sortedByDescending { it.date }
+        "Size" -> filtered.sortedByDescending { it.size }
+        "Duration" -> filtered.sortedByDescending { it.duration }
+        else -> filtered.sortedBy { it.title.lowercase(Locale.ROOT) }
     }
 
-    MaterialTheme(colorScheme = darkColorScheme(
-        background = Background,
-        surface = Panel,
-        primary = Green,
-        onBackground = Color.White,
-        onSurface = Color.White
-    )) {
-        Column(Modifier.fillMaxSize().background(Background)) {
-            when (tab) {
-                1 -> SearchPage(
-                    search = search,
-                    onSearch = { search = it },
-                    songs = songs.filter {
-                        it.title.contains(search, true) || it.artist.contains(search, true) || it.album.contains(search, true)
-                    },
-                    onPlay = { startSong(it) }
-                )
-                2 -> LibraryPage(
-                    songs = songs,
-                    hasPermission = hasPermission,
-                    onPermission = { permissionRequest.launch(audioPermission()) },
-                    onRefresh = { refreshSongs() },
-                    onPlay = { startSong(it) }
-                )
-                else -> HomePage(
-                    songs = songs,
-                    hasPermission = hasPermission,
-                    onPermission = { permissionRequest.launch(audioPermission()) },
-                    onPlay = { startSong(it) },
-                    onLibrary = { tab = 2 }
-                )
+    MaterialTheme(colorScheme = darkColorScheme(primary = Cyan, background = Ink, surface = SurfaceDark, onSurface = Color.White)) {
+        if (tab == "Player" && current != null) {
+            BackHandler { tab = "Home"; isFullScreen = false; requestedOrientation = android.content.pm.ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED }
+            PlayerScreen(
+                title = current!!.title, player = player, speed = speed, repeat = repeat,
+                onSpeed = { speed = it; player.setPlaybackParameters(PlaybackParameters(it)) },
+                onRepeat = { repeat = !repeat; player.repeatMode = if (repeat) Player.REPEAT_MODE_ONE else Player.REPEAT_MODE_OFF },
+                onSubtitle = { subtitlePicker.launch(arrayOf("text/*", "application/x-subrip", "application/octet-stream")) },
+                onFullscreen = {
+                    isFullScreen = !isFullScreen
+                    requestedOrientation = if (isFullScreen) android.content.pm.ActivityInfo.SCREEN_ORIENTATION_LANDSCAPE
+                    else android.content.pm.ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED
+                },
+                onPrevious = { player.seekToPreviousMediaItem() },
+                onNext = { player.seekToNextMediaItem() },
+                onBack = { tab = "Home" },
+                onSeek = { delta -> player.seekTo((player.currentPosition + delta).coerceAtLeast(0L)) },
+                onGesture = { vertical, dx ->
+                    val audio = context.getSystemService(android.content.Context.AUDIO_SERVICE) as AudioManager
+                    if (dx < 0) {
+                        val max = audio.getStreamMaxVolume(AudioManager.STREAM_MUSIC)
+                        val now = audio.getStreamVolume(AudioManager.STREAM_MUSIC)
+                        audio.setStreamVolume(AudioManager.STREAM_MUSIC, (now - vertical.roundToInt()).coerceIn(0, max), 0)
+                    } else {
+                        val attrs = windowBrightness()
+                        attrs.screenBrightness = (attrs.screenBrightness + vertical / 1000f).coerceIn(0.05f, 1f)
+                        (context as? ComponentActivity)?.window?.attributes = attrs
+                    }
+                },
+                onDelay = { subtitleDelay += it; playerError = "Subtitle delay: ${subtitleDelay} ms (offset control is not yet applied to every subtitle format)." }
+            )
+            playerError?.let { msg ->
+                AlertDialog(onDismissRequest = { playerError = null }, title = { Text("Nova Player") },
+                    text = { Text(msg) }, confirmButton = { TextButton(onClick = { playerError = null }) { Text("OK") } })
             }
-
-            if (currentSong != null) {
-                MiniPlayer(
-                    song = currentSong!!,
-                    playing = playing,
-                    onToggle = { if (player.isPlaying) player.pause() else player.play() },
-                    onPrevious = { player.seekToPreviousMediaItem() },
-                    onNext = { player.seekToNextMediaItem() }
-                )
-            }
-
-            NavigationBar(containerColor = Color(0xFF080808)) {
-                NavigationBarItem(
-                    selected = tab == 0, onClick = { tab = 0 },
-                    icon = { Icon(Icons.Default.Home, "Home") },
-                    label = { Text("Home") },
-                    colors = navColors()
-                )
-                NavigationBarItem(
-                    selected = tab == 1, onClick = { tab = 1 },
-                    icon = { Icon(Icons.Default.Search, "Search") },
-                    label = { Text("Search") },
-                    colors = navColors()
-                )
-                NavigationBarItem(
-                    selected = tab == 2, onClick = { tab = 2 },
-                    icon = { Icon(Icons.Default.LibraryMusic, "Your Library") },
-                    label = { Text("Your Library") },
-                    colors = navColors()
-                )
-            }
-        }
-    }
-}
-
-@Composable
-private fun navColors() = NavigationBarItemDefaults.colors(
-    selectedIconColor = Green,
-    selectedTextColor = Color.White,
-    unselectedIconColor = Secondary,
-    unselectedTextColor = Secondary,
-    indicatorColor = Color(0xFF292929)
-)
-
-private fun audioPermission(): String =
-    if (Build.VERSION.SDK_INT >= 33) Manifest.permission.READ_MEDIA_AUDIO
-    else Manifest.permission.READ_EXTERNAL_STORAGE
-
-@Composable
-private fun HomePage(
-    songs: List<Song>,
-    hasPermission: Boolean,
-    onPermission: () -> Unit,
-    onPlay: (Song) -> Unit,
-    onLibrary: () -> Unit
-) {
-    Column(Modifier.fillMaxSize()) {
-        Row(
-            Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 17.dp),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            Box(Modifier.size(38.dp).clip(CircleShape).background(Green), contentAlignment = Alignment.Center) {
-                Icon(Icons.Default.GraphicEq, null, tint = Background)
-            }
-            Text("  MyPlayer", fontSize = 23.sp, fontWeight = FontWeight.ExtraBold)
-            Spacer(Modifier.weight(1f))
-            IconButton(onClick = onLibrary) { Icon(Icons.Default.LibraryMusic, "Library") }
-        }
-
-        Column(Modifier.weight(1f).padding(horizontal = 18.dp)) {
-            Text("Your Music. Your World.", fontSize = 24.sp, fontWeight = FontWeight.Bold)
-            Text("Listen to music saved on your device.", color = Secondary, fontSize = 13.sp)
-            Spacer(Modifier.height(18.dp))
-
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                FilterChip(selected = true, onClick = {}, label = { Text("All") })
-                FilterChip(selected = false, onClick = onLibrary, label = { Text("Songs") })
-                FilterChip(selected = false, onClick = onLibrary, label = { Text("Albums") })
-            }
-
-            Row(
-                Modifier.fillMaxWidth().clip(RoundedCornerShape(13.dp))
-                    .background(Brush.horizontalGradient(listOf(Color(0xFF235A3C), Color(0xFF183326))))
-                    .clickable(onClick = onLibrary).padding(14.dp),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Icon(Icons.Default.LibraryMusic, null, tint = Green, modifier = Modifier.size(30.dp))
-                Spacer(Modifier.width(12.dp))
-                Column(Modifier.weight(1f)) {
-                    Text("Your local library", fontWeight = FontWeight.Bold)
-                    Text(songs.size.toString() + " songs on this device", color = Color(0xFFD1E8D8), fontSize = 12.sp)
+        } else {
+            Column(Modifier.fillMaxSize().background(Ink)) {
+                Row(Modifier.fillMaxWidth().padding(horizontal = 18.dp, vertical = 16.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Column(Modifier.weight(1f)) {
+                        Text("NOVA PLAYER", color = Cyan, fontWeight = FontWeight.Black, fontSize = 23.sp, letterSpacing = 2.sp)
+                        Text("Your videos. Your control.", color = Muted, fontSize = 11.sp)
+                    }
+                    IconButton(onClick = { networkDialog = true }) { Icon(Icons.Default.Language, "Network video") }
+                    IconButton(onClick = { if (permission) refresh() else permissionLauncher.launch(videoPermission()) }) { Icon(Icons.Default.Refresh, "Refresh") }
                 }
-                Icon(Icons.Default.ChevronRight, null)
-            }
-
-            Spacer(Modifier.height(22.dp))
-            Text("Your music", fontSize = 21.sp, fontWeight = FontWeight.Bold)
-            Spacer(Modifier.height(8.dp))
-
-            if (hasPermission && songs.isNotEmpty()) {
-                Text("Albums", color = Secondary, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
-                Spacer(Modifier.height(8.dp))
-                val albums = songs.groupBy { it.album }.entries.toList()
-                LazyRow(horizontalArrangement = Arrangement.spacedBy(10.dp), contentPadding = PaddingValues(end = 8.dp)) {
-                    items(albums, key = { it.key }) { album ->
-                        Column(Modifier.width(132.dp).clip(RoundedCornerShape(14.dp)).background(Panel)
-                            .clickable { album.value.firstOrNull()?.let(onPlay) }.padding(10.dp)) {
-                            Box(Modifier.fillMaxWidth().height(92.dp).clip(RoundedCornerShape(10.dp))
-                                .background(Brush.linearGradient(listOf(Color(0xFF176B43), Color(0xFF263B31)))), contentAlignment = Alignment.Center) {
-                                Icon(Icons.Default.Album, null, tint = Green, modifier = Modifier.size(42.dp))
+                if (current != null) {
+                    Row(Modifier.fillMaxWidth().padding(horizontal = 14.dp).background(SurfaceDark, RoundedCornerShape(12.dp)).clickable { tab = "Player" }.padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Icon(Icons.Default.PlayCircle, null, tint = Cyan)
+                        Spacer(Modifier.width(10.dp))
+                        Column(Modifier.weight(1f)) {
+                            Text("Continue watching", color = Muted, fontSize = 11.sp)
+                            Text(current!!.title, maxLines = 1, overflow = TextOverflow.Ellipsis, fontWeight = FontWeight.SemiBold)
+                        }
+                        Icon(Icons.Default.ChevronRight, null)
+                    }
+                }
+                OutlinedTextField(value = search, onValueChange = { search = it }, modifier = Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 10.dp),
+                    placeholder = { Text("Search videos or folders") }, leadingIcon = { Icon(Icons.Default.Search, null) }, singleLine = true)
+                Row(Modifier.fillMaxWidth().padding(horizontal = 14.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    listOf("Home", "Folders", "Favorites", "History").forEach { item ->
+                        FilterChip(selected = tab == item, onClick = { tab = item }, label = { Text(item) })
+                    }
+                }
+                Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Text("${videos.size} videos", color = Muted, modifier = Modifier.weight(1f))
+                    var expanded by remember { mutableStateOf(false) }
+                    Box {
+                        TextButton(onClick = { expanded = true }) { Icon(Icons.Default.Sort, null); Text("Sort: ${sort}") }
+                        DropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
+                            listOf("Name", "Date", "Size", "Duration").forEach { option ->
+                                DropdownMenuItem(text = { Text(option) }, onClick = { sort = option; expanded = false })
                             }
-                            Spacer(Modifier.height(8.dp))
-                            Text(album.key, maxLines = 1, overflow = TextOverflow.Ellipsis, fontWeight = FontWeight.Bold, fontSize = 13.sp)
-                            Text("${album.value.size} tracks", color = Secondary, fontSize = 11.sp)
                         }
                     }
                 }
-                Spacer(Modifier.height(16.dp))
-            }
-
-            if (!hasPermission) {
-                EmptyState("Find music on your phone", "Allow audio access to scan your local songs.", "Allow access", onPermission)
-            } else if (songs.isEmpty()) {
-                EmptyState("No songs found", "Add audio files to your phone, then refresh the library.", "Open library", onLibrary)
-            } else {
-                LazyColumn(contentPadding = PaddingValues(bottom = 12.dp)) {
-                    items(songs.take(40), key = { it.id }) { song ->
-                        SongRow(song, onClick = { onPlay(song) })
+                if (!permission) {
+                    Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                        Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                            Icon(Icons.Default.VideoLibrary, null, tint = Cyan, modifier = Modifier.size(54.dp))
+                            Text("Allow video access to scan your phone")
+                            Button(onClick = { permissionLauncher.launch(videoPermission()) }) { Text("Allow access") }
+                        }
+                    }
+                } else {
+                    val visible = when (tab) {
+                        "Favorites" -> ordered.filter { favorites.contains(it.id.toString()) }
+                        "History" -> history.mapNotNull { id -> videos.find { it.id.toString() == id } }
+                        "Folders" -> ordered.distinctBy { it.folder }
+                        else -> ordered
+                    }
+                    LazyColumn(contentPadding = PaddingValues(horizontal = 12.dp, vertical = 4.dp)) {
+                        if (visible.isEmpty()) item {
+                            Text(if (tab == "Favorites") "No favorites yet. Tap the star on a video." else "No videos found on this device.",
+                                color = Muted, modifier = Modifier.padding(24.dp))
+                        }
+                        items(visible, key = { if (tab == "Folders") it.folder else it.id.toString() }) { video ->
+                            VideoRow(video, isFavorite = favorites.contains(video.id.toString()), isFolder = tab == "Folders",
+                                onClick = { if (tab == "Folders") { search = video.folder; tab = "Home" } else playVideo(video) },
+                                onFavorite = {
+                                    favorites = if (favorites.contains(video.id.toString())) favorites - video.id.toString() else favorites + video.id.toString()
+                                    prefs.edit().putStringSet("favorites", favorites).apply()
+                                })
+                        }
                     }
                 }
             }
         }
-    }
-}
-
-@Composable
-private fun SearchPage(search: String, onSearch: (String) -> Unit, songs: List<Song>, onPlay: (Song) -> Unit) {
-    Column(Modifier.fillMaxSize().padding(horizontal = 18.dp, vertical = 20.dp)) {
-        Text("Search", fontSize = 28.sp, fontWeight = FontWeight.Bold)
-        Spacer(Modifier.height(14.dp))
-        OutlinedTextField(
-            value = search,
-            onValueChange = onSearch,
-            modifier = Modifier.fillMaxWidth(),
-            singleLine = true,
-            placeholder = { Text("Songs, artists, albums") },
-            leadingIcon = { Icon(Icons.Default.Search, null) },
-            shape = RoundedCornerShape(28.dp),
-            colors = OutlinedTextFieldDefaults.colors(
-                focusedBorderColor = Green,
-                unfocusedBorderColor = Color.DarkGray,
-                focusedTextColor = Color.White,
-                unfocusedTextColor = Color.White
-            )
-        )
-        Spacer(Modifier.height(16.dp))
-        if (search.isBlank()) {
-            Text("Search your downloaded music", color = Secondary)
-        } else if (songs.isEmpty()) {
-            Text("No matching songs", color = Secondary)
-        } else {
-            LazyColumn {
-                items(songs, key = { it.id }) { song -> SongRow(song, onClick = { onPlay(song) }) }
-            }
+        if (networkDialog) {
+            AlertDialog(onDismissRequest = { networkDialog = false }, title = { Text("Play network video") },
+                text = { Column {
+                    Text("Enter a direct video URL or a video address on your local Wi-Fi.")
+                    OutlinedTextField(value = networkUrl, onValueChange = { networkUrl = it }, label = { Text("https:// or http:// URL") }, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri))
+                } },
+                confirmButton = { TextButton(onClick = {
+                    val uri = Uri.parse(networkUrl.trim())
+                    if (uri.scheme == "http" || uri.scheme == "https") {
+                        current = VideoEntry(-1, uri.lastPathSegment ?: "Network video", uri, 0, 0, 0, "Network")
+                        player.setMediaItem(MediaItem.fromUri(uri)); player.prepare(); player.play(); tab = "Player"; networkDialog = false
+                    }
+                }) { Text("Play") } },
+                dismissButton = { TextButton(onClick = { networkDialog = false }) { Text("Cancel") } })
         }
     }
 }
 
 @Composable
-private fun LibraryPage(
-    songs: List<Song>,
-    hasPermission: Boolean,
-    onPermission: () -> Unit,
-    onRefresh: () -> Unit,
-    onPlay: (Song) -> Unit
-) {
-    Column(Modifier.fillMaxSize().padding(horizontal = 18.dp, vertical = 20.dp)) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Column(Modifier.weight(1f)) {
-                Text("Your Library", fontSize = 28.sp, fontWeight = FontWeight.Bold)
-                Text(songs.size.toString() + " local songs", color = Secondary)
-            }
-            IconButton(onClick = onRefresh) { Icon(Icons.Default.Refresh, "Refresh") }
+private fun VideoRow(video: VideoEntry, isFavorite: Boolean, isFolder: Boolean, onClick: () -> Unit, onFavorite: () -> Unit) {
+    Row(Modifier.fillMaxWidth().padding(vertical = 5.dp).background(SurfaceDark, RoundedCornerShape(12.dp))
+        .clickable(onClick = onClick).padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
+        Box(Modifier.size(62.dp, 48.dp).background(Color(0xFF263B54), RoundedCornerShape(8.dp)), contentAlignment = Alignment.Center) {
+            Icon(if (isFolder) Icons.Default.Folder else Icons.Default.Movie, null, tint = Cyan, modifier = Modifier.size(30.dp))
         }
-        Spacer(Modifier.height(14.dp))
-        if (!hasPermission) {
-            EmptyState("Audio access needed", "Grant permission to show music stored on this device.", "Allow access", onPermission)
-        } else if (songs.isEmpty()) {
-            EmptyState("Your library is empty", "No local audio files were found.", "Refresh", onRefresh)
-        } else {
-            LazyColumn {
-                items(songs, key = { it.id }) { song -> SongRow(song, onClick = { onPlay(song) }) }
-            }
-        }
-    }
-}
-
-@Composable
-private fun EmptyState(title: String, message: String, action: String, onClick: () -> Unit) {
-    Column(Modifier.fillMaxWidth().padding(top = 32.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-        Icon(Icons.Default.MusicOff, null, tint = Secondary, modifier = Modifier.size(46.dp))
-        Spacer(Modifier.height(12.dp))
-        Text(title, fontWeight = FontWeight.Bold, fontSize = 17.sp)
-        Spacer(Modifier.height(5.dp))
-        Text(message, color = Secondary, fontSize = 13.sp)
-        Spacer(Modifier.height(14.dp))
-        Button(onClick = onClick, colors = ButtonDefaults.buttonColors(containerColor = Green, contentColor = Background)) {
-            Text(action, fontWeight = FontWeight.Bold)
-        }
-    }
-}
-
-@Composable
-private fun SongRow(song: Song, onClick: () -> Unit) {
-    Row(
-        Modifier.fillMaxWidth().clickable(onClick = onClick).padding(vertical = 9.dp),
-        verticalAlignment = Alignment.CenterVertically
-    ) {
-        Box(
-            Modifier.size(49.dp).clip(RoundedCornerShape(7.dp))
-                .background(Brush.linearGradient(listOf(Color(0xFF245A40), Color(0xFF343434)))),
-            contentAlignment = Alignment.Center
-        ) { Icon(Icons.Default.MusicNote, null, tint = Green) }
         Spacer(Modifier.width(12.dp))
         Column(Modifier.weight(1f)) {
-            Text(song.title, maxLines = 1, overflow = TextOverflow.Ellipsis, fontWeight = FontWeight.SemiBold)
-            Text(song.artist, maxLines = 1, overflow = TextOverflow.Ellipsis, color = Secondary, fontSize = 12.sp)
+            Text(if (isFolder) video.folder else video.title, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(if (isFolder) "Folder" else "${durationText(video.duration)} • ${sizeText(video.size)}", color = Muted, fontSize = 11.sp)
         }
-        Text(formatDuration(song.duration), color = Secondary, fontSize = 11.sp)
-        Spacer(Modifier.width(5.dp))
-        Icon(Icons.Default.MoreVert, null, tint = Secondary)
+        if (!isFolder) IconButton(onClick = onFavorite) { Icon(if (isFavorite) Icons.Default.Favorite else Icons.Default.FavoriteBorder, "Favorite", tint = if (isFavorite) Cyan else Muted) }
+        Icon(Icons.Default.PlayArrow, null, tint = Cyan)
     }
 }
 
 @Composable
-private fun MiniPlayer(
-    song: Song,
-    playing: Boolean,
-    onToggle: () -> Unit,
-    onPrevious: () -> Unit,
-    onNext: () -> Unit
+private fun PlayerScreen(
+    title: String, player: ExoPlayer, speed: Float, repeat: Boolean,
+    onSpeed: (Float) -> Unit, onRepeat: () -> Unit, onSubtitle: () -> Unit,
+    onFullscreen: () -> Unit, onPrevious: () -> Unit, onNext: () -> Unit,
+    onBack: () -> Unit, onSeek: (Long) -> Unit, onGesture: (Float, Float) -> Unit,
+    onDelay: (Long) -> Unit
 ) {
-    Row(
-        Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 5.dp)
-            .clip(RoundedCornerShape(9.dp)).background(Color(0xFF303030))
-            .padding(horizontal = 8.dp, vertical = 5.dp),
-        verticalAlignment = Alignment.CenterVertically
-    ) {
-        Box(Modifier.size(38.dp).clip(RoundedCornerShape(5.dp)).background(Color(0xFF235A3C)), contentAlignment = Alignment.Center) {
-            Icon(Icons.Default.Album, null, tint = Green)
+    var speedMenu by remember { mutableStateOf(false) }
+    var showTools by remember { mutableStateOf(false) }
+    Column(Modifier.fillMaxSize().background(Color.Black)) {
+        Row(Modifier.fillMaxWidth().background(Ink).padding(horizontal = 8.dp, vertical = 5.dp), verticalAlignment = Alignment.CenterVertically) {
+            IconButton(onClick = onBack) { Icon(Icons.Default.ArrowBack, null, tint = Color.White) }
+            Text(title, color = Color.White, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
+            IconButton(onClick = onFullscreen) { Icon(Icons.Default.ScreenRotation, "Landscape", tint = Color.White) }
+            IconButton(onClick = { showTools = !showTools }) { Icon(Icons.Default.Tune, "Player tools", tint = Cyan) }
         }
-        Spacer(Modifier.width(9.dp))
-        Column(Modifier.weight(1f)) {
-            Text(song.title, maxLines = 1, overflow = TextOverflow.Ellipsis, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
-            Text(song.artist, maxLines = 1, overflow = TextOverflow.Ellipsis, fontSize = 11.sp, color = Secondary)
+        Box(Modifier.fillMaxWidth().weight(1f)) {
+            AndroidView(modifier = Modifier.fillMaxSize(), factory = { ctx ->
+                PlayerView(ctx).apply {
+                    this.player = player
+                    useController = true
+                    controllerAutoShow = true
+                    layoutParams = FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT)
+                }
+            }, update = { it.player = player })
+            Box(Modifier.fillMaxSize().pointerInput(Unit) {
+                detectTapGestures(onDoubleTap = { point ->
+                    val forward = point.x > size.width / 2
+                    onSeek(if (forward) 10_000L else -10_000L)
+                })
+            })
+            Box(Modifier.fillMaxSize().pointerInput(Unit) {
+                var total = 0f
+                detectVerticalDragGestures(onVerticalDrag = { change, drag ->
+                    total += drag
+                    change.consume()
+                    onGesture(drag, if (change.position.x < size.width / 2) 1f else -1f)
+                })
+            })
         }
-        IconButton(onClick = onPrevious) { Icon(Icons.Default.SkipPrevious, "Previous") }
-        IconButton(onClick = onToggle) { Icon(if (playing) Icons.Default.Pause else Icons.Default.PlayArrow, "Play or pause", tint = Green) }
-        IconButton(onClick = onNext) { Icon(Icons.Default.SkipNext, "Next") }
+        if (showTools) {
+            Column(Modifier.fillMaxWidth().background(SurfaceDark).padding(10.dp)) {
+                Row(horizontalArrangement = Arrangement.SpaceEvenly, modifier = Modifier.fillMaxWidth()) {
+                    Box {
+                        TextButton(onClick = { speedMenu = true }) { Text("${speed}x speed") }
+                        DropdownMenu(expanded = speedMenu, onDismissRequest = { speedMenu = false }) {
+                            listOf(0.25f, 0.5f, 0.75f, 1f, 1.25f, 1.5f, 2f, 3f, 4f).forEach {
+                                DropdownMenuItem(text = { Text("${it}x") }, onClick = { onSpeed(it); speedMenu = false })
+                            }
+                        }
+                    }
+                    TextButton(onClick = onSubtitle) { Icon(Icons.Default.Subtitles, null); Text("Subtitles") }
+                    TextButton(onClick = onRepeat) { Icon(Icons.Default.Repeat, null); Text(if (repeat) "Repeat on" else "Repeat off") }
+                }
+                Row(horizontalArrangement = Arrangement.SpaceEvenly, modifier = Modifier.fillMaxWidth()) {
+                    TextButton(onClick = { onDelay(-250L) }) { Text("Subtitle −250ms") }
+                    TextButton(onClick = { onDelay(250L) }) { Text("Subtitle +250ms") }
+                }
+                Text("Double-tap left/right to seek 10 seconds. Swipe vertically on left for brightness and right for volume.", color = Muted, fontSize = 11.sp)
+            }
+        }
+        Row(Modifier.fillMaxWidth().background(Ink), horizontalArrangement = Arrangement.SpaceEvenly, verticalAlignment = Alignment.CenterVertically) {
+            IconButton(onClick = onPrevious) { Icon(Icons.Default.SkipPrevious, "Previous", tint = Color.White) }
+            IconButton(onClick = { player.seekTo((player.currentPosition - 10_000L).coerceAtLeast(0L)) }) { Icon(Icons.Default.Replay10, "Back 10 seconds", tint = Color.White) }
+            IconButton(onClick = { if (player.isPlaying) player.pause() else player.play() }) { Icon(if (player.isPlaying) Icons.Default.Pause else Icons.Default.PlayArrow, "Play pause", tint = Cyan, modifier = Modifier.size(36.dp)) }
+            IconButton(onClick = { player.seekTo(player.currentPosition + 10_000L) }) { Icon(Icons.Default.Forward10, "Forward 10 seconds", tint = Color.White) }
+            IconButton(onClick = onNext) { Icon(Icons.Default.SkipNext, "Next", tint = Color.White) }
+        }
     }
 }
 
-private fun formatDuration(duration: Long): String {
-    val seconds = duration / 1000
-    return String.format("%d:%02d", seconds / 60, seconds % 60)
+private fun videoPermission(): String =
+    if (Build.VERSION.SDK_INT >= 33) Manifest.permission.READ_MEDIA_VIDEO else Manifest.permission.READ_EXTERNAL_STORAGE
+
+private fun durationText(ms: Long): String {
+    val s = ms / 1000
+    return String.format(Locale.ROOT, "%d:%02d", s / 60, s % 60)
 }
+private fun sizeText(bytes: Long): String = if (bytes > 1024L * 1024L) String.format(Locale.ROOT, "%.1f MB", bytes / 1048576f) else "${bytes / 1024} KB"
+private fun android.view.Window.windowBrightness(): android.view.WindowManager.LayoutParams = attributes
