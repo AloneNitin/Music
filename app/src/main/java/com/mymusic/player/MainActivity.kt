@@ -378,7 +378,7 @@ private fun PlayerScreen(
     onFullscreen: () -> Unit, onPrevious: () -> Unit, onNext: () -> Unit,
     onBack: () -> Unit, onSeek: (Long) -> Unit, onGesture: (Float, Float) -> Unit,
     onDelay: (Long) -> Unit, onAudioTracks: () -> Unit, onTextTracks: () -> Unit,
-    aspectMode: Int, onAspect: () -> Unit, rotation: Int, onRotate: () -> Unit
+    aspectMode: Int, onAspect: () -> Unit, rotationDegrees: Int, onRotate: () -> Unit
 ) {
     var speedMenu by remember { mutableStateOf(false) }
     var showTools by remember { mutableStateOf(false) }
@@ -408,7 +408,7 @@ private fun PlayerScreen(
             }, update = { view ->
                 view.player = player
                 view.resizeMode = when (aspectMode) { 1 -> androidx.media3.ui.AspectRatioFrameLayout.RESIZE_MODE_FIXED_WIDTH; 2 -> androidx.media3.ui.AspectRatioFrameLayout.RESIZE_MODE_FIXED_HEIGHT; 3 -> androidx.media3.ui.AspectRatioFrameLayout.RESIZE_MODE_ZOOM; else -> androidx.media3.ui.AspectRatioFrameLayout.RESIZE_MODE_FIT }
-                view.rotation = rotation.toFloat()
+                view.rotation = rotationDegrees.toFloat()
             })
             Box(Modifier.fillMaxSize().pointerInput(Unit) {
                 detectTapGestures(onDoubleTap = { point ->
